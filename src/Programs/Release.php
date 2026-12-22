@@ -17,6 +17,15 @@ final readonly class Release
         private bool $everyReleaseIsSecurity = false,
     ) {}
 
+    public function withCandidate(string $version): self
+    {
+        $newest = $this->securityReleases[0] ?? $this->version;
+
+        return str_starts_with($version, "{$this->line}.") && version_compare($version, $newest, '>')
+            ? new self($this->version, $this->line, $this->supported, [$version, ...$this->securityReleases], $this->everyReleaseIsSecurity)
+            : $this;
+    }
+
     public function isBehind(): bool
     {
         return ! $this->supported || $this->securityReleases !== [];

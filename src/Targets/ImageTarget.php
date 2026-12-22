@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace TrivyForLaravel\Targets;
 
+use TrivyForLaravel\Exceptions\ScanIncomplete;
 use TrivyForLaravel\Finding;
 use TrivyForLaravel\Outcome;
+use TrivyForLaravel\Programs\Check;
 use TrivyForLaravel\Programs\Program;
 use TrivyForLaravel\Programs\Programs;
 use TrivyForLaravel\Section;
@@ -38,38 +40,49 @@ final readonly class ImageTarget extends Target
     public function scan(Trivy $trivy, Programs $programs): Outcome
     {
         $current = $trivy->scan($this->name, 'image', ['--image-src=remote'], $this->image);
+        $checks = array_map(
+            fn (Program $program): Check => $programs->check($this->name, $program, $this->image, $current->packages),
+            $this->programs,
+        );
+        $subject = "{$this->name} candidate";
+        $candidate = null;
         $total = count($current->findings);
-        $checks = [];
-        $failures = [];
+        $fixable = 0;
         $notes = [];
+        $failures = [];
+        $incomplete = [];
 
-        foreach ($this->programs as $program) {
-            $check = $programs->check($this->name, $program, $this->image, $current->packages);
-            $total += $check->count();
-            $checks[] = $check;
-            $failures = [...$failures, ...$check->failures];
-            $notes = [...$notes, ...$check->notes()];
+        if ($total > 0 || array_filter($checks, static fn (Check $check): bool => $check->needsCandidate()) !== []) {
+            try {
+                $candidate = $trivy->scan($subject, 'image', ['--image-src=remote'], $this->candidate);
+                $fixable = $this->gone($current->findings, $candidate->findings);
+            } catch (ScanIncomplete $exception) {
+                $failures[] = $exception;
+                $incomplete[] = 'candidate check incomplete';
+            }
         }
-
-        if ($total === 0) {
-            return new Outcome($this->name, failures: $failures);
-        }
-
-        $candidate = $trivy->scan("{$this->name} candidate", 'image', ['--image-src=remote'], $this->candidate);
-        $fixable = $this->gone($current->findings, $candidate->findings);
 
         foreach ($checks as $check) {
-            if ($check->count() === 0) {
-                continue;
+            $other = null;
+
+            if ($candidate !== null && $check->needsCandidate()) {
+                try {
+                    $check = $programs->withCandidate($subject, $check, $candidate->packages);
+                    $other = $check->count() > 0 ? $programs->check($subject, $check->program, $this->candidate, $candidate->packages) : null;
+                } catch (ScanIncomplete $exception) {
+                    $other = new Check($check->program, null, null, [$exception]);
+                }
             }
 
-            $other = $programs->check("{$this->name} candidate", $check->program, $this->candidate, $candidate->packages);
-            $failures = [...$failures, ...$other->failures];
-            $fixable += $other->known === null ? 0 : $this->gone($check->known ?? [], $other->known);
-            $fixable += $other->release !== null && $check->release?->isFixedBy($other->release) === true ? 1 : 0;
+            $total += $check->count();
+            $fixable += $other?->known === null ? 0 : $this->gone($check->known ?? [], $other->known);
+            $fixable += $other?->release !== null && $check->release?->isFixedBy($other->release) === true ? 1 : 0;
+            $notes = [...$notes, ...$check->notes()];
+            $failures = [...$failures, ...$check->failures, ...$other->failures ?? []];
+            $incomplete = [...$incomplete, ...$check->incomplete(), ...$other?->incomplete() ?? []];
         }
 
-        return new Outcome($this->name, $fixable, $total - $fixable, $notes, $failures);
+        return new Outcome($this->name, $fixable, $total - $fixable, $notes, $failures, $incomplete);
     }
 
     /**

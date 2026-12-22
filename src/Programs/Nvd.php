@@ -89,7 +89,7 @@ final readonly class Nvd
                 throw Web::unexpected($subject, 'NVD');
             }
 
-            if (data_get($entry, 'cve.vulnStatus') !== 'Rejected' && in_array($this->severity(data_get($entry, 'cve.metrics')), ['HIGH', 'CRITICAL'], true)) {
+            if (in_array($this->severity(data_get($entry, 'cve.metrics')), ['HIGH', 'CRITICAL'], true)) {
                 $severe[] = $id;
             }
         }

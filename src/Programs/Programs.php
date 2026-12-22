@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TrivyForLaravel\Programs;
 
+use Illuminate\Support\Str;
 use TrivyForLaravel\Exceptions\ScanIncomplete;
 use TrivyForLaravel\Trivy;
 
@@ -54,6 +55,18 @@ final readonly class Programs
     }
 
     /**
+     * @param  array<string, string>  $packages  Versions by package name in the candidate image
+     *
+     * @throws ScanIncomplete
+     */
+    public function withCandidate(string $subject, Check $check, array $packages): Check
+    {
+        return $check->program === Program::Mysql && $check->release !== null
+            ? new Check($check->program, $check->known, $check->release->withCandidate($this->version($subject, $check->program, '', $packages)), $check->failures)
+            : $check;
+    }
+
+    /**
      * @param  array<string, string>  $packages
      */
     private function version(string $subject, Program $program, string $image, array $packages): string
@@ -61,7 +74,7 @@ final readonly class Programs
         $version = match ($program) {
             Program::Php => PHP_VERSION,
             Program::Redis => $this->trivy->imageVariable($subject, $image, 'REDIS_VERSION'),
-            Program::Mysql => $packages['mysql-community-server-minimal'] ?? $packages['mysql-community-server'] ?? '',
+            Program::Mysql => Str::before($packages['mysql-community-server-minimal'] ?? $packages['mysql-community-server'] ?? '', '-'),
             Program::Chrome => $packages['google-chrome-stable'] ?? '',
         };
 

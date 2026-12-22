@@ -204,7 +204,7 @@ final class ReportCommandTest extends TestCase
         $this->assertSent("❔ Shop security: scan incomplete\nApp: scan failed");
     }
 
-    public function test_a_failed_candidate_scan_makes_the_image_incomplete(): void
+    public function test_a_failed_candidate_scan_keeps_the_findings_as_waiting(): void
     {
         $this->fakeTelegram();
         $this->fakeTrivy([
@@ -214,7 +214,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nRedis: scan failed");
+        $this->assertSent("❔ Shop security: scan incomplete, 5 waiting\nRedis: 5 waiting, candidate check incomplete");
         $this->assertReported(ScanIncomplete::class, 'The Trivy scan of [Redis candidate] is incomplete: Trivy exited with code 1.');
     }
 

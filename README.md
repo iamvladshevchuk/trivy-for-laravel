@@ -21,8 +21,10 @@ The first state that applies wins. In a `rootfs` target a finding is fixable whe
 inside a compiled Go or Rust binary. In an `image` target it is fixable when the candidate image has fewer of it.
 
 A scan is incomplete when Trivy fails or times out, when it finds no system packages (no packages at all for
-`'pkg_types' => ['library']`), or when the operating system is past its end of life. Its findings are not counted. The
-reason goes to Laravel's exception handler, and the command exits with 1, as it does when the message cannot be sent.
+`'pkg_types' => ['library']`), or when the operating system is past its end of life. Its findings are not counted. When only
+the candidate image cannot be scanned, the findings of your image are kept as waiting, and the line ends with
+`candidate check incomplete`. The reason goes to Laravel's exception handler, and the command exits with 1, as it does when
+the message cannot be sent.
 
 Trivy finds nothing for PHP and Redis when they are compiled, as in their official images, nor for the MySQL server and
 Google Chrome packages of their vendors. List them as [programs](#programs) to check them too.
@@ -36,7 +38,7 @@ Google Chrome packages of their vendors. List them as [programs](#programs) to c
 ```
 
 ```sh
-composer require iamvladshevchuk/trivy-for-laravel:^0.1
+composer require iamvladshevchuk/trivy-for-laravel:^0.2
 php artisan vendor:publish --tag=trivy-for-laravel-config
 ```
 
@@ -82,7 +84,8 @@ optional. List the targets in `config/trivy-for-laravel.php`:
 
 - `rootfs` also takes `skip_dirs`. Skip the Trivy binary, or its own findings are reported.
 - `image` is the reference you deploy, and `candidate` the tag you would move to. Both are read from the registry; the
-  Docker socket is not needed.
+  Docker socket is not needed. Let `candidate` follow the newest supported line, such as `redis:8-alpine` and not
+  `redis:8.6-alpine`: a candidate on an old line never clears the warning once that line loses support.
 - For the host, mount only what Trivy reads, read-only: `/etc/os-release` at `/host/etc/os-release` and
   `/var/lib/dpkg` at `/host/var/lib/dpkg`. A Debian host also needs `/etc/debian_version`.
 
@@ -116,16 +119,21 @@ Each program gets two checks:
 |---|---|---|---|
 | `php` | the running PHP | Trivy, Bitnami data | php.net: a release of the same branch tagged "security" |
 | `redis` | `REDIS_VERSION` of the image | Trivy, Bitnami data | GitHub: release notes of the same line with security fixes; endoflife.date: support |
-| `mysql` | the `mysql-community-server` package | NVD | endoflife.date: any newer release of the same line, and support |
+| `mysql` | the `mysql-community-server` package | NVD | endoflife.date and the candidate image: any newer release of the same line; endoflife.date: support |
 | `chrome` | the `google-chrome-stable` package | NVD | Google's version history: any newer stable release for Linux |
 
 A PHP finding is fixable when a fixed version exists, and a newer PHP release always is. For an image, a known vulnerability
 is fixable when the candidate does not have it. A newer release is fixable when the candidate has a security release that
 your image lacks, or leaves the unsupported line.
 
+The vulnerability data for Redis can lag behind on new release lines, so "nothing known" proves little there: the release
+check is the real signal. MySQL critical patches, such as 9.7.4.1, reach the image before endoflife.date and NVD, so the
+candidate of a `mysql` image is read even when nothing else is found.
+
 These sources answer "nothing found" for a name they do not know. So each lookup also asks for an old version with known
 vulnerabilities, and the check is incomplete when nothing is found for it. It is also incomplete when a source is down or the
-version is not found. The line then ends with `check incomplete` and keeps the findings of the other checks.
+version is not found. The line then names the program, as in `PHP check incomplete`, and keeps the findings of the other
+checks.
 
 **What is sent.** Only the program name and its version, or its release line, in `GET` requests to `www.php.net`,
 `api.github.com`, `endoflife.date`, `versionhistory.googleapis.com` and `services.nvd.nist.gov`. No key is used, and the user
@@ -193,8 +201,8 @@ Guzzle or cURL itself still can.
   extensions and Redis modules are examples.
 - PHP from a Linux distribution. Trivy already checks its package, and `php` would report fixes the distribution has
   backported.
-- A MySQL release that endoflife.date does not list yet, such as a four-part release (9.7.4.1), and an NVD entry without a
-  score or a version range.
+- A MySQL release that neither endoflife.date nor your candidate image has yet, and an NVD entry without a score or a version
+  range.
 - The policy behind "unsupported". It comes from endoflife.date, and a project may still publish fixes for such a line.
 - Distributions without a stable release. Debian sid, for example, shows no findings, so it always looks clean.
 - npm packages, when `node_modules` is not in the image. The same goes for anything else that is built elsewhere.

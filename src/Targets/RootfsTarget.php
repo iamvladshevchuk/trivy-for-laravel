@@ -57,6 +57,7 @@ final readonly class RootfsTarget extends Target
     {
         $findings = [];
         $failures = [];
+        $incomplete = [];
         $notes = [];
         $releases = 0;
 
@@ -68,14 +69,14 @@ final readonly class RootfsTarget extends Target
             ], $this->path, $this->packageTypes === [] || in_array('os', $this->packageTypes, true))->findings;
         } catch (ScanIncomplete $exception) {
             $failures[] = $exception;
+            $incomplete[] = 'scan failed';
         }
-
-        $scanned = $failures === [];
 
         foreach ($this->programs as $program) {
             $check = $programs->check($this->name, $program);
             $findings = [...$findings, ...$check->known ?? []];
             $failures = [...$failures, ...$check->failures];
+            $incomplete = [...$incomplete, ...$check->incomplete()];
             $notes = [...$notes, ...$check->notes()];
             $releases += $check->release?->isBehind() === true ? 1 : 0;
         }
@@ -85,6 +86,6 @@ final readonly class RootfsTarget extends Target
             static fn (Finding $finding): bool => $finding->fixed && ! in_array($finding->type, self::COMPILED_BINARIES, true),
         ));
 
-        return new Outcome($this->name, $fixable + $releases, count($findings) - $fixable, $notes, $failures, $scanned);
+        return new Outcome($this->name, $fixable + $releases, count($findings) - $fixable, $notes, $failures, $incomplete);
     }
 }

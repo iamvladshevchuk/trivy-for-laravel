@@ -53,7 +53,7 @@ final class ReportCommand extends Command implements Isolatable
             try {
                 $outcome = $target->scan($trivy, $programs);
             } catch (ScanIncomplete $exception) {
-                $outcome = new Outcome($target->name, failures: [$exception], scanned: false);
+                $outcome = new Outcome($target->name, failures: [$exception], incomplete: ['scan failed']);
             }
 
             foreach ($outcome->failures as $failure) {

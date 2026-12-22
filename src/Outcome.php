@@ -13,6 +13,7 @@ final readonly class Outcome
     /**
      * @param  list<string>  $notes
      * @param  list<ScanIncomplete>  $failures
+     * @param  list<string>  $incomplete  What failed, in the words of the message
      */
     public function __construct(
         public string $name,
@@ -20,7 +21,7 @@ final readonly class Outcome
         public int $waiting = 0,
         public array $notes = [],
         public array $failures = [],
-        public bool $scanned = true,
+        public array $incomplete = [],
     ) {
         $this->complete = $failures === [];
     }

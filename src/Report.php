@@ -35,7 +35,7 @@ final readonly class Report
         foreach ($this->outcomes as $outcome) {
             $line = implode(', ', array_filter([
                 $this->counts($outcome->fixable, $outcome->waiting).($outcome->notes === [] ? '' : ' ('.implode(', ', $outcome->notes).')'),
-                $outcome->complete ? '' : ($outcome->scanned ? 'check incomplete' : 'scan failed'),
+                ...array_unique($outcome->incomplete),
             ]));
 
             if ($line !== '') {

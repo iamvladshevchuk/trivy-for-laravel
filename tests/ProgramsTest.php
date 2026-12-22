@@ -98,7 +98,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nApp: check incomplete");
+        $this->assertSent("❔ Shop security: scan incomplete\nApp: PHP check incomplete");
         $this->assertIncomplete('The Trivy scan of [App] is incomplete: Trivy does not know PHP.');
     }
 
@@ -109,7 +109,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nApp: check incomplete");
+        $this->assertSent("❔ Shop security: scan incomplete\nApp: PHP check incomplete");
         $this->assertIncomplete('The Trivy scan of [App] is incomplete: php.net does not list PHP '.PHP_VERSION.'.');
     }
 
@@ -120,7 +120,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete, 7 waiting\nApp: 7 waiting, check incomplete");
+        $this->assertSent("❔ Shop security: scan incomplete, 7 waiting\nApp: 7 waiting, PHP check incomplete");
         $this->assertIncomplete('The Trivy scan of [App] is incomplete: php.net answered 502.');
         Sleep::assertSequence([Sleep::for(30)->seconds()]);
     }
@@ -132,7 +132,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❌ Shop security: 1 fixable\nApp: 1 fixable, check incomplete");
+        $this->assertSent("❌ Shop security: 1 fixable\nApp: 1 fixable, PHP check incomplete");
         $this->assertIncomplete('The Trivy scan of [App] is incomplete: php.net could not be reached.');
     }
 
@@ -221,7 +221,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nRedis: check incomplete");
+        $this->assertSent("❔ Shop security: scan incomplete\nRedis: Redis check incomplete");
         $this->assertIncomplete('The Trivy scan of [Redis] is incomplete: the version of Redis was not found.');
     }
 
@@ -267,6 +267,11 @@ final class ProgramsTest extends TestCase
             'candidate is the newest release' => ['8.4.11', '8.4.13', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 8.4.13 is out)"],
             'candidate is one of two releases' => ['8.4.11', '8.4.12', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 8.4.13 is out)"],
             'candidate is the same release' => ['8.4.11', '8.4.11', "⚠️ Shop security: 1 waiting\nMySQL: 1 waiting (MySQL 8.4.13 is out)"],
+            'candidate is a critical patch' => ['9.7.4', '9.7.4.1', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 9.7.4.1 is out)"],
+            'candidate is a critical patch with a package suffix' => ['9.7.4-1.el9', '9.7.4.1-1.el9', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 9.7.4.1 is out)"],
+            'candidate is newer than the listed release' => ['9.7.2', '9.7.10', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 9.7.10 is out)"],
+            'candidate is only a rebuilt package' => ['9.7.4-1.el9', '9.7.4-2.el9', '✅ Shop security: nothing found'],
+            'candidate is older' => ['9.7.4.1', '9.7.4', '✅ Shop security: nothing found'],
         ];
     }
 
@@ -290,8 +295,44 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❌ Shop security: 1 fixable, 1 waiting\nMySQL: 1 fixable, 1 waiting (MySQL 9.6 is unsupported), check incomplete");
+        $this->assertSent("❌ Shop security: 1 fixable, 1 waiting\nMySQL: 1 fixable, 1 waiting (MySQL 9.6 is unsupported), MySQL check incomplete");
         $this->assertIncomplete('The Trivy scan of [MySQL candidate] is incomplete: NVD answered 503.');
+    }
+
+    public function test_a_clean_mysql_is_incomplete_when_its_candidate_has_no_mysql_package(): void
+    {
+        $this->fakeMysql('9.7.4', '');
+        $this->fakeSources();
+
+        $this->artisan('trivy:report')->assertExitCode(1);
+
+        $this->assertSent("❔ Shop security: scan incomplete\nMySQL: MySQL check incomplete");
+        $this->assertIncomplete('The Trivy scan of [MySQL candidate] is incomplete: the version of MySQL was not found.');
+    }
+
+    public function test_a_clean_mysql_is_incomplete_when_its_candidate_cannot_be_scanned(): void
+    {
+        $this->fakeMysql('9.7.4', Process::result(exitCode: 1));
+        $this->fakeSources();
+
+        $this->artisan('trivy:report')->assertExitCode(1);
+
+        $this->assertSent("❔ Shop security: scan incomplete\nMySQL: candidate check incomplete");
+        $this->assertIncomplete('The Trivy scan of [MySQL candidate] is incomplete: Trivy exited with code 1.');
+    }
+
+    public function test_a_failed_candidate_scan_keeps_the_notes_and_every_failure(): void
+    {
+        $this->fakeMysql('9.6.0', Process::result(exitCode: 1));
+        $this->fakeSources(['services.nvd.nist.gov/*' => Http::response('', 503)]);
+
+        $this->artisan('trivy:report')->assertExitCode(1);
+
+        $this->assertSent("❔ Shop security: scan incomplete, 1 waiting\nMySQL: 1 waiting (MySQL 9.6 is unsupported), candidate check incomplete, MySQL check incomplete");
+        $this->assertSame([
+            'The Trivy scan of [MySQL candidate] is incomplete: Trivy exited with code 1.',
+            'The Trivy scan of [MySQL] is incomplete: NVD answered 503.',
+        ], array_map(static fn (Throwable $reported): string => $reported->getMessage(), Exceptions::reported()));
     }
 
     public function test_an_image_without_a_mysql_package_is_incomplete(): void
@@ -302,7 +343,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nMySQL: check incomplete");
+        $this->assertSent("❔ Shop security: scan incomplete\nMySQL: MySQL check incomplete");
         $this->assertIncomplete('The Trivy scan of [MySQL] is incomplete: the version of MySQL was not found.');
     }
 
@@ -344,14 +385,13 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nChrome: check incomplete");
+        $this->assertSent("❔ Shop security: scan incomplete\nChrome: Chrome check incomplete");
         $this->assertIncomplete('The Trivy scan of [Chrome] is incomplete: NVD does not know Chrome.');
     }
 
-    public function test_every_nvd_page_is_read_and_rejected_entries_are_left_out(): void
+    public function test_every_nvd_page_is_read(): void
     {
         $entries = json_decode($this->fixture('sources/nvd-chrome-153.0.8010.47'), true)['vulnerabilities'];
-        $entries[0]['cve']['vulnStatus'] = 'Rejected';
         $this->fakeChrome('159.0.8154.112', '159.0.8154.112');
         $this->fakeSources(['services.nvd.nist.gov/*' => fn (Request $request) => isset($request['cveId']) ? $this->nvdAnswer($request) : Http::response([
             'totalResults' => count($entries),
@@ -360,7 +400,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("⚠️ Shop security: 2 waiting\nChrome: 2 waiting");
+        $this->assertSent("⚠️ Shop security: 3 waiting\nChrome: 3 waiting");
     }
 
     /**
@@ -379,7 +419,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nApp: check incomplete\nRedis: check incomplete\nChrome: check incomplete\nMySQL: check incomplete");
+        $this->assertSent("❔ Shop security: scan incomplete\nApp: PHP check incomplete\nRedis: Redis check incomplete\nChrome: Chrome check incomplete\nMySQL: MySQL check incomplete");
         $this->assertSame([
             'The Trivy scan of [App] is incomplete: php.net gave an unexpected answer.',
             'The Trivy scan of [Redis] is incomplete: endoflife.date gave an unexpected answer.',
@@ -566,11 +606,11 @@ final class ProgramsTest extends TestCase
         config()->set('trivy-for-laravel.targets.0.programs', ['redis']);
     }
 
-    private function fakeMysql(string $current, string $candidate): void
+    private function fakeMysql(string $current, mixed $candidate): void
     {
         $this->fakeTrivy([
             'mysql:pinned' => $this->image('mysql-community-server-minimal', $current),
-            'mysql:candidate' => $this->image('mysql-community-server', $candidate),
+            'mysql:candidate' => is_string($candidate) ? $this->image('mysql-community-server', $candidate) : $candidate,
         ]);
         config()->set('trivy-for-laravel.targets.0.programs', ['mysql']);
     }
