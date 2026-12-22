@@ -33,7 +33,10 @@ final readonly class Report
         }];
 
         foreach ($this->outcomes as $outcome) {
-            $line = $outcome->complete ? $this->counts($outcome->fixable, $outcome->waiting) : 'scan failed';
+            $line = implode(', ', array_filter([
+                $this->counts($outcome->fixable, $outcome->waiting).($outcome->notes === [] ? '' : ' ('.implode(', ', $outcome->notes).')'),
+                $outcome->complete ? '' : ($outcome->scanned ? 'check incomplete' : 'scan failed'),
+            ]));
 
             if ($line !== '') {
                 $lines[] = "{$outcome->name}: {$line}";

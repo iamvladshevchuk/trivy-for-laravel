@@ -1,0 +1,23 @@
+{
+  "announcement": true,
+  "tags": [
+    "security"
+  ],
+  "date": "17 Dec 2026",
+  "source": [
+    {
+      "filename": "php-8.6.1.tar.gz",
+      "name": "PHP 8.6.1 (tar.gz)",
+      "sha256": "32684d9c10e9a412d7eec42697010f08eeef7fa225f28fef20fda95740c24018",
+      "date": "17 Dec 2026"
+    }
+  ],
+  "supported_versions": [
+    "8.2",
+    "8.3",
+    "8.4",
+    "8.5",
+    "8.6"
+  ],
+  "version": "8.6.1"
+}

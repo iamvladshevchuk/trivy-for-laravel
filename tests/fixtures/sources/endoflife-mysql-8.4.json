@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.2.1",
+  "generated_at": "2026-12-22T00:08:37+00:00",
+  "result": {
+    "name": "8.4",
+    "codename": null,
+    "label": "8.4 (LTS)",
+    "releaseDate": "2024-04-30",
+    "isLts": true,
+    "ltsFrom": null,
+    "isEoas": false,
+    "eoasFrom": "2029-04-30",
+    "isEol": false,
+    "eolFrom": "2032-04-30",
+    "isMaintained": true,
+    "latest": {
+      "name": "8.4.13",
+      "date": "2026-09-30",
+      "link": "https://dev.mysql.com/doc/relnotes/mysql/8.4/en/news-8-4-13.html"
+    },
+    "custom": null
+  }
+}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TrivyForLaravel\Tests;
 
 use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
@@ -23,6 +24,8 @@ abstract class TestCase extends Orchestra
     protected const array REDIS = ['type' => 'image', 'name' => 'Redis', 'image' => 'redis:pinned', 'candidate' => 'redis:candidate'];
 
     protected const array CHROME = ['type' => 'image', 'name' => 'Chrome', 'image' => 'chrome:pinned', 'candidate' => 'chrome:candidate'];
+
+    protected const array MYSQL = ['type' => 'image', 'name' => 'MySQL', 'image' => 'mysql:pinned', 'candidate' => 'mysql:candidate'];
 
     protected Factory $http;
 
@@ -54,7 +57,7 @@ abstract class TestCase extends Orchestra
     protected function fakeTrivy(array $scans): void
     {
         config()->set('trivy-for-laravel.targets', array_values(array_filter(
-            [self::APP, self::REDIS, self::CHROME],
+            [self::APP, self::REDIS, self::CHROME, self::MYSQL],
             static fn (array $target): bool => array_key_exists($target['path'] ?? $target['image'], $scans),
         )));
 
@@ -80,7 +83,9 @@ abstract class TestCase extends Orchestra
      */
     protected function sentMessages(): array
     {
-        return $this->http->recorded()->map(static fn (array $pair): array => $pair[0]->data())->values()->all();
+        return $this->http
+            ->recorded(static fn (Request $request): bool => str_starts_with($request->url(), 'https://api.telegram.org/'))
+            ->map(static fn (array $pair): array => $pair[0]->data())->values()->all();
     }
 
     protected function assertSent(string ...$messages): void

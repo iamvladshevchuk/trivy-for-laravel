@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.2.1",
+  "generated_at": "2026-12-22T00:08:37+00:00",
+  "result": {
+    "name": "8.6",
+    "codename": null,
+    "label": "8.6",
+    "releaseDate": "2026-02-11",
+    "isLts": false,
+    "ltsFrom": null,
+    "isEoas": true,
+    "eoasFrom": "2026-05-25",
+    "isEol": true,
+    "eolFrom": "2026-11-25",
+    "isMaintained": false,
+    "latest": {
+      "name": "8.6.10",
+      "date": "2026-12-08",
+      "link": "https://raw.githubusercontent.com/redis/redis/8.6/00-RELEASENOTES"
+    },
+    "custom": null
+  }
+}

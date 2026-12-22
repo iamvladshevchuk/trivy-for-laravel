@@ -1,0 +1,58 @@
+[
+  {
+    "tag_name": "8.12.2",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-12-08T07:23:41Z",
+    "body": "Update urgency: `SECURITY`: There are security fixes in the release.\r\n\r\n### Security fixes\r\n\r\n- Lua debugger (`SCRIPT DEBUG`) I/O was bound to a global connection rather than the client running the script, which could allow access across ACL users and lead to "
+  },
+  {
+    "tag_name": "8.10.5",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-12-08T07:23:03Z",
+    "body": "Update urgency: `SECURITY`: There are security fixes in the release.\r\n\r\n### Security fixes\r\n\r\n- ACL: after a client's user was deleted or its authentication was revoked, commands it still ran (queued in `MULTI`/`EXEC`, or a blocked command woken before the cli"
+  },
+  {
+    "tag_name": "8.6.10",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-12-08T07:21:11Z",
+    "body": "Update urgency: `SECURITY`: There are security fixes in the release.\r\n\r\n### Security fixes\r\n\r\n- ACL: after a client's user was deleted or its authentication was revoked, commands it still ran (queued in `MULTI`/`EXEC`, or a blocked command woken before the cli"
+  },
+  {
+    "tag_name": "8.10.4",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-12-04T15:53:39Z",
+    "body": "Update urgency: `HIGH`: There are critical bugs that may affect a subset of users.\r\n\r\n### Bug fixes\r\n\r\n- #16307 With TLS enabled, clients could hang in the TLS handshake (and stay in `CLIENT LIST`) once the server had more than 1024 connections, due to an out-"
+  },
+  {
+    "tag_name": "8.10.3",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-10-26T11:56:24Z",
+    "body": "Update urgency: SECURITY: There is a security fix in the release.\r\n\r\n### Security fixes\r\n\r\n- Heap buffer overflow when propagating a `PUBLISH`/`SPUBLISH` message larger than 4GB over the cluster bus in cluster mode"
+  },
+  {
+    "tag_name": "8.10.2",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-17T15:06:56Z",
+    "body": "Update urgency: `SECURITY`: There are security fixes in the release.\r\n\r\n### Security fixes\r\n\r\n- #15673 Commands queued in a transaction could still access keys whose ACL permissions were revoked before the transaction was executed\r\n- #15722 The cluster bus pro"
+  },
+  {
+    "tag_name": "8.6.7",
+    "draft": false,
+    "prerelease": false,
+    "published_at": "2026-09-17T15:01:42Z",
+    "body": "Update urgency: `SECURITY`: There are security fixes in the release.\r\n\r\n### Security fixes\r\n\r\n- #15673 Commands queued in a transaction could still access keys whose ACL permissions were revoked before the transaction was executed\r\n- #15722 The cluster bus pro"
+  },
+  {
+    "tag_name": "8.10-rc2",
+    "draft": false,
+    "prerelease": true,
+    "published_at": "2026-07-20T18:23:28Z",
+    "body": "This is the second Release Candidate of Redis 8.10 in Redis Open Source.\r\n\r\nRelease Candidates are feature-complete pre-releases. Pre-releases are not suitable for production use.\r\n\r\n### Bug fixes (compared to 8.10-RC1)\r\n\r\n- A user can manipulate data read by "
+  }
+]

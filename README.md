@@ -13,7 +13,7 @@ Host: scan failed
 | | Meaning |
 |---|---|
 | ❌ | You can fix something now: update a package, or move to the candidate image. |
-| ❔ | Nothing to fix was found, but a scan is incomplete, so this is not a clean result. |
+| ❔ | Nothing to fix was found, but a scan or a check is incomplete, so this is not a clean result. |
 | ⚠️ | There are vulnerabilities, but no fix you can apply yet. |
 | ✅ | Nothing found. |
 
@@ -23,6 +23,9 @@ inside a compiled Go or Rust binary. In an `image` target it is fixable when the
 A scan is incomplete when Trivy fails or times out, when it finds no system packages (no packages at all for
 `'pkg_types' => ['library']`), or when the operating system is past its end of life. Its findings are not counted. The
 reason goes to Laravel's exception handler, and the command exits with 1, as it does when the message cannot be sent.
+
+Trivy finds nothing for PHP and Redis when they are compiled, as in their official images, nor for the MySQL server and
+Google Chrome packages of their vendors. List them as [programs](#programs) to check them too.
 
 ## Install
 
@@ -87,6 +90,47 @@ optional. List the targets in `config/trivy-for-laravel.php`:
 in the topic, and open `https://api.telegram.org/bot<token>/getUpdates`. `message.chat.id` is the chat id, and
 `message.message_thread_id` is the topic id. Leave the topic id empty for a chat without topics.
 
+### Programs
+
+```php
+'targets' => [
+    ['type' => 'rootfs', 'name' => 'App', 'path' => '/', 'programs' => ['php']],
+    ['type' => 'image', 'name' => 'Redis', 'image' => 'redis:8.10.2-alpine', 'candidate' => 'redis:8-alpine', 'programs' => ['redis']],
+],
+```
+
+```
+❌ Shop security: 2 fixable, 133 waiting
+App: 1 fixable, 124 waiting (PHP 8.5.14 is out)
+Redis: 1 fixable, 9 waiting (Redis 8.10.5 is out)
+```
+
+`php` is only for the path `/`, and it is the PHP that runs the command. `redis`, `mysql` and `chrome` are for images.
+Each program gets two checks:
+
+1. **Known high and critical vulnerabilities** of its exact version.
+2. **A newer security release**, or a release line without support. This counts as one finding, even when no severity is
+   published yet.
+
+| | Version | Known vulnerabilities | Newer security release |
+|---|---|---|---|
+| `php` | the running PHP | Trivy, Bitnami data | php.net: a release of the same branch tagged "security" |
+| `redis` | `REDIS_VERSION` of the image | Trivy, Bitnami data | GitHub: release notes of the same line with security fixes; endoflife.date: support |
+| `mysql` | the `mysql-community-server` package | NVD | endoflife.date: any newer release of the same line, and support |
+| `chrome` | the `google-chrome-stable` package | NVD | Google's version history: any newer stable release for Linux |
+
+A PHP finding is fixable when a fixed version exists, and a newer PHP release always is. For an image, a known vulnerability
+is fixable when the candidate does not have it. A newer release is fixable when the candidate has a security release that
+your image lacks, or leaves the unsupported line.
+
+These sources answer "nothing found" for a name they do not know. So each lookup also asks for an old version with known
+vulnerabilities, and the check is incomplete when nothing is found for it. It is also incomplete when a source is down or the
+version is not found. The line then ends with `check incomplete` and keeps the findings of the other checks.
+
+**What is sent.** Only the program name and its version, or its release line, in `GET` requests to `www.php.net`,
+`api.github.com`, `endoflife.date`, `versionhistory.googleapis.com` and `services.nvd.nist.gov`. No key is used, and the user
+agent is `trivy-for-laravel`. As with any request, the source sees the address of your server.
+
 ## Run
 
 The package schedules nothing. In `routes/console.php`:
@@ -105,6 +149,10 @@ store share the lock too, and only the first one is scanned:
 ```php
     ->createMutexNameUsing('trivy-report-'.gethostname())
 ```
+
+**Run time.** An app and the MySQL, Redis and Chrome images with their candidates and programs took 2 minutes 41 seconds
+with an empty cache. NVD allows 5 requests in 30 seconds without a key, so there is a pause of 6 seconds before each one. When
+sources are slow, a run can take several minutes more.
 
 Run it by hand at any time with `php artisan trivy:report`. While a run is going, a second one with the same hostname and
 cache store stops at once and exits with 1.
@@ -125,10 +173,10 @@ For a folder, use `trivy rootfs`, drop `--image-src` and end with the path. Add 
 
 - About 420 MB of memory for Trivy at the peak, and 3.4 GB of disk for the cache.
 - No higher PHP `memory_limit`: Trivy returns only package counts and findings. For a host with 2,494 packages and 8,080
-  findings that is 0.7 MB instead of 54 MB, and PHP peaks below 40 MB.
+  findings that is 0.7 MB instead of 54 MB, and PHP peaks below 40 MB. With an old `chrome` it peaks at about 50 MB.
 - About 2 GB of temporary space (`TMPDIR`) on a cold run.
 - The cache on a disk volume, so that it survives a deploy and does not fill the memory.
-- Outgoing access to the image registries and to `api.telegram.org`.
+- Outgoing access to the image registries, to `api.telegram.org` and to the sources of your [programs](#programs).
 
 ## Security
 
@@ -141,6 +189,13 @@ Guzzle or cURL itself still can.
 
 ## Not covered
 
+- Any other program without a package that Trivy knows: one that is compiled, or installed from a vendor's package. PECL
+  extensions and Redis modules are examples.
+- PHP from a Linux distribution. Trivy already checks its package, and `php` would report fixes the distribution has
+  backported.
+- A MySQL release that endoflife.date does not list yet, such as a four-part release (9.7.4.1), and an NVD entry without a
+  score or a version range.
+- The policy behind "unsupported". It comes from endoflife.date, and a project may still publish fixes for such a line.
 - Distributions without a stable release. Debian sid, for example, shows no findings, so it always looks clean.
 - npm packages, when `node_modules` is not in the image. The same goes for anything else that is built elsewhere.
 - Vulnerabilities below high severity, secrets and misconfigurations.

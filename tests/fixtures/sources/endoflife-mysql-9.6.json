@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.2.1",
+  "generated_at": "2026-12-22T00:08:37+00:00",
+  "result": {
+    "name": "9.6",
+    "codename": null,
+    "label": "9.6",
+    "releaseDate": "2026-01-20",
+    "isLts": false,
+    "ltsFrom": null,
+    "isEoas": true,
+    "eoasFrom": "2026-04-21",
+    "isEol": true,
+    "eolFrom": "2026-04-21",
+    "isMaintained": false,
+    "latest": {
+      "name": "9.6.1",
+      "date": "2026-01-16",
+      "link": "https://dev.mysql.com/doc/relnotes/mysql/9.6/en/news-9-6-0.html"
+    },
+    "custom": null
+  }
+}

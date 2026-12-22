@@ -1,0 +1,71 @@
+{
+  "8.5.14": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "17 Dec 2026",
+    "source": [
+      {
+        "filename": "php-8.5.14.tar.gz",
+        "name": "PHP 8.5.14 (tar.gz)",
+        "sha256": "d8dc44125cc86137dbd5d8fa15852ecf319705c07d67ee8068656ee385742ca1",
+        "date": "17 Dec 2026"
+      }
+    ]
+  },
+  "8.5.13": {
+    "announcement": {
+      "English": "/releases/8_5_13.php"
+    },
+    "tags": [
+      "security"
+    ],
+    "date": "19 Nov 2026",
+    "source": [
+      {
+        "filename": "php-8.5.13.tar.gz",
+        "name": "PHP 8.5.13 (tar.gz)",
+        "sha256": "3aeb20a7e667e197929747f76047409196f91f0172357439319cba344df8b3e1",
+        "date": "19 Nov 2026"
+      }
+    ],
+    "museum": false
+  },
+  "8.5.12": {
+    "announcement": {
+      "English": "/releases/8_5_12.php"
+    },
+    "tags": [
+      "security"
+    ],
+    "date": "21 Oct 2026",
+    "source": [
+      {
+        "filename": "php-8.5.12.tar.gz",
+        "name": "PHP 8.5.12 (tar.gz)",
+        "sha256": "81a0f450349e84b08eb43faa85f8a4c835684f3cc1c50471775d1317a046c525",
+        "date": "21 Oct 2026"
+      }
+    ],
+    "museum": false
+  },
+  "8.5.10": {
+    "announcement": {
+      "English": "/releases/8_5_10.php"
+    },
+    "tags": [
+      ""
+    ],
+    "date": "27 Aug 2026",
+    "source": [
+      {
+        "filename": "php-8.5.10.tar.gz",
+        "name": "PHP 8.5.10 (tar.gz)",
+        "sha256": "f5c0ac99b85b3d677de475c2e4f509f9b4f54663f3ee5a84d6d9481a521d4100",
+        "date": "27 Aug 2026"
+      }
+    ],
+    "museum": false
+  }
+}

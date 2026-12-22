@@ -11,5 +11,6 @@ final readonly class Finding
         public string $package,
         public string $type,
         public bool $fixed,
+        public string $version = '',
     ) {}
 }

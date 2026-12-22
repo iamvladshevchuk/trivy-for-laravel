@@ -1,0 +1,16 @@
+{
+  "releases": [
+    {
+      "name": "chrome/platforms/linux/channels/stable/versions/159.0.8154.112/releases/1797536254",
+      "serving": {
+        "startTime": "2026-12-17T19:37:34.705021Z"
+      },
+      "fraction": 1,
+      "version": "159.0.8154.112",
+      "fractionGroup": "1",
+      "pinnable": true,
+      "rolloutData": []
+    }
+  ],
+  "nextPageToken": ""
+}

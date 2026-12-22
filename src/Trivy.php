@@ -7,8 +7,10 @@ namespace TrivyForLaravel;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\Factory;
+use RuntimeException;
 use Throwable;
 use TrivyForLaravel\Exceptions\ScanIncomplete;
+use TrivyForLaravel\Programs\Program;
 
 final readonly class Trivy
 {
@@ -16,15 +18,16 @@ final readonly class Trivy
 
     /**
      * Trivy's own JSON lists every file of every package, which is tens of megabytes for a host. This keeps the package
-     * counts and the findings.
+     * counts, the versions of a few programs and the findings.
      */
     public const string TEMPLATE = <<<'TEMPLATE'
         [{{ range $i, $result := . }}{{ if $i }},{{ end }}{
             "class": {{ toJson $result.Class }},
             "type": {{ toJson $result.Type }},
             "packages": {{ len $result.Packages }},
+            "programs": [null{{ range $result.Packages }}{{ if or (eq .Name "mysql-community-server-minimal") (eq .Name "mysql-community-server") (eq .Name "google-chrome-stable") }}, {"package": {{ toJson .Name }}, "version": {{ toJson .Version }}}{{ end }}{{ end }}],
             "vulnerabilities": [{{ range $j, $found := $result.Vulnerabilities }}{{ if $j }},{{ end }}
-                {"id": {{ toJson $found.VulnerabilityID }}, "package": {{ toJson $found.PkgName }}, "fixed": {{ if $found.FixedVersion }}true{{ else }}false{{ end }}}
+                {"id": {{ toJson $found.VulnerabilityID }}, "package": {{ toJson $found.PkgName }}, "version": {{ toJson $found.InstalledVersion }}, "fixed": {{ if $found.FixedVersion }}true{{ else }}false{{ end }}}
             {{- end }}]
         }{{ end }}]
         TEMPLATE;
@@ -54,15 +57,92 @@ final readonly class Trivy
     ) {}
 
     /**
-     * Trivy also reads trivy.yaml and .trivyignore from the working directory, where they could hide findings, so both
-     * are pointed at an empty file.
-     *
      * @param  list<string>  $options
+     *
+     * @throws ScanIncomplete
+     */
+    public function scan(string $subject, string $command, array $options, string $artifact, bool $needsOsPackages = true): Scan
+    {
+        $results = $this->rows($this->run($subject, $command, [
+            '--format=template', '--template='.self::TEMPLATE, '--list-all-pkgs',
+        ], $options, $artifact));
+
+        if (! $this->listsPackages($results, $needsOsPackages)) {
+            throw ScanIncomplete::because($subject, $needsOsPackages ? 'no operating system packages were found' : 'no packages were found');
+        }
+
+        return new Scan($this->findings($results), $this->packages($results));
+    }
+
+    /**
      * @return list<Finding>
      *
      * @throws ScanIncomplete
      */
-    public function scan(string $subject, string $command, array $options, string $artifact, bool $needsOsPackages = true): array
+    public function known(string $subject, Program $program, string $version): array
+    {
+        try {
+            $file = tmpfile() ?: throw new RuntimeException;
+            fwrite($file, $this->sbom($program, array_unique([$version, $program->vulnerableVersion()])));
+            $path = stream_get_meta_data($file)['uri'] ?? throw new RuntimeException;
+        } catch (Throwable) {
+            throw ScanIncomplete::because($subject, 'the temporary file for Trivy could not be written');
+        }
+
+        $findings = $this->scan($subject, 'sbom', [], $path, false)->findings;
+
+        if (! in_array($program->vulnerableVersion(), array_column($findings, 'version'), true)) {
+            throw ScanIncomplete::because($subject, "Trivy does not know {$program->label()}");
+        }
+
+        return array_values(array_filter($findings, static fn (Finding $finding): bool => $finding->version === $version));
+    }
+
+    /**
+     * @throws ScanIncomplete
+     */
+    public function imageVariable(string $subject, string $image, string $name): string
+    {
+        $answer = $this->run($subject, 'image', ['--format=json', '--list-all-pkgs=false'], ['--pkg-types=library', '--image-src=remote'], $image);
+        $variables = data_get($answer, 'Metadata.ImageConfig.config.Env');
+
+        foreach (is_array($variables) ? $variables : [] as $variable) {
+            if (is_string($variable) && str_starts_with($variable, "{$name}=")) {
+                return substr($variable, strlen($name) + 1);
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param  array<string>  $versions
+     */
+    private function sbom(Program $program, array $versions): string
+    {
+        return json_encode([
+            'bomFormat' => 'CycloneDX',
+            'specVersion' => '1.6',
+            'version' => 1,
+            'components' => array_map(static fn (string $version): array => [
+                'bom-ref' => $version,
+                'type' => 'application',
+                'name' => $program->value,
+                'version' => $version,
+                'purl' => "pkg:bitnami/{$program->value}@{$version}",
+            ], array_values($versions)),
+        ], JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Trivy also reads trivy.yaml and .trivyignore from the working directory, where they could hide findings, so both
+     * are pointed at an empty file.
+     *
+     * @param  list<string>  $format
+     * @param  list<string>  $options
+     * @return array<array-key, mixed>
+     */
+    private function run(string $subject, string $command, array $format, array $options, string $artifact): array
     {
         try {
             $result = $this->process
@@ -74,9 +154,7 @@ final readonly class Trivy
                     '--ignorefile=/dev/null',
                     '--scanners=vuln',
                     '--severity=HIGH,CRITICAL',
-                    '--format=template',
-                    '--template='.self::TEMPLATE,
-                    '--list-all-pkgs',
+                    ...$format,
                     '--exit-on-eol='.self::END_OF_LIFE,
                     "--cache-dir={$this->cacheDirectory}",
                     "--timeout={$this->timeout}s",
@@ -100,19 +178,9 @@ final readonly class Trivy
             throw ScanIncomplete::because($subject, $this->failure($result));
         }
 
-        $results = json_decode($result->output(), true);
+        $answer = json_decode($result->output(), true);
 
-        if (! is_array($results)) {
-            throw ScanIncomplete::because($subject, 'Trivy gave invalid JSON');
-        }
-
-        $results = $this->rows($results);
-
-        if (! $this->listsPackages($results, $needsOsPackages)) {
-            throw ScanIncomplete::because($subject, $needsOsPackages ? 'no operating system packages were found' : 'no packages were found');
-        }
-
-        return $this->findings($results);
+        return is_array($answer) ? $answer : throw ScanIncomplete::because($subject, 'Trivy gave invalid JSON');
     }
 
     private function failure(ProcessResult $result): string
@@ -154,11 +222,29 @@ final readonly class Trivy
                     $this->text($vulnerability['package'] ?? null),
                     $this->text($result['type'] ?? null),
                     ($vulnerability['fixed'] ?? null) === true,
+                    $this->text($vulnerability['version'] ?? null),
                 );
             }
         }
 
         return $findings;
+    }
+
+    /**
+     * @param  list<array<array-key, mixed>>  $results
+     * @return array<string, string>
+     */
+    private function packages(array $results): array
+    {
+        $packages = [];
+
+        foreach ($results as $result) {
+            foreach ($this->rows($result['programs'] ?? null) as $program) {
+                $packages[$this->text($program['package'] ?? null)] = $this->text($program['version'] ?? null);
+            }
+        }
+
+        return $packages;
     }
 
     /**

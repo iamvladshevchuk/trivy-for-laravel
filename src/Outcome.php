@@ -4,22 +4,24 @@ declare(strict_types=1);
 
 namespace TrivyForLaravel;
 
+use TrivyForLaravel\Exceptions\ScanIncomplete;
+
 final readonly class Outcome
 {
-    private function __construct(
+    public bool $complete;
+
+    /**
+     * @param  list<string>  $notes
+     * @param  list<ScanIncomplete>  $failures
+     */
+    public function __construct(
         public string $name,
-        public int $fixable,
-        public int $waiting,
-        public bool $complete,
-    ) {}
-
-    public static function complete(string $name, int $fixable, int $waiting): self
-    {
-        return new self($name, $fixable, $waiting, true);
-    }
-
-    public static function incomplete(string $name): self
-    {
-        return new self($name, 0, 0, false);
+        public int $fixable = 0,
+        public int $waiting = 0,
+        public array $notes = [],
+        public array $failures = [],
+        public bool $scanned = true,
+    ) {
+        $this->complete = $failures === [];
     }
 }

@@ -23,6 +23,10 @@ declare(strict_types=1);
 |     ['type' => 'image', 'name' => 'Redis',
 |         'image' => 'redis:8.2.1-alpine', 'candidate' => 'redis:8-alpine'],
 |
+| "programs" is optional too. It names programs that Trivy cannot check by
+| itself: "php" for the path "/", and "redis", "mysql" and "chrome" for an
+| image.
+|
 */
 
 return [

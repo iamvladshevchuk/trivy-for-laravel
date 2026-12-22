@@ -16,6 +16,11 @@ use Throwable;
 use TrivyForLaravel\Exceptions\InvalidConfiguration;
 use TrivyForLaravel\Exceptions\MessageNotSent;
 use TrivyForLaravel\Exceptions\ScanIncomplete;
+use TrivyForLaravel\Programs\Nvd;
+use TrivyForLaravel\Programs\Programs;
+use TrivyForLaravel\Programs\Releases;
+use TrivyForLaravel\Programs\Web;
+use TrivyForLaravel\Targets\Target;
 
 final class ReportCommand extends Command implements Isolatable
 {
@@ -37,23 +42,29 @@ final class ReportCommand extends Command implements Isolatable
             return $this->failWith($exception, $exceptions);
         }
 
+        /** @var Http $http */
+        $http = $this->laravel->make(self::HTTP);
+        $web = new Web($http);
         $trivy = new Trivy($process, $settings->binary, $settings->cacheDirectory, $settings->timeout);
+        $programs = new Programs($trivy, new Nvd($web), new Releases($web));
         $outcomes = [];
 
         foreach ($settings->targets as $target) {
             try {
-                $outcomes[] = $target->scan($trivy);
+                $outcome = $target->scan($trivy, $programs);
             } catch (ScanIncomplete $exception) {
-                $this->failWith($exception, $exceptions);
-                $outcomes[] = Outcome::incomplete($target->name);
+                $outcome = new Outcome($target->name, failures: [$exception], scanned: false);
             }
+
+            foreach ($outcome->failures as $failure) {
+                $this->failWith($failure, $exceptions);
+            }
+
+            $outcomes[] = $outcome;
         }
 
         $report = new Report($settings->name, $outcomes);
         $this->line($report->message());
-
-        /** @var Http $http */
-        $http = $this->laravel->make(self::HTTP);
 
         try {
             (new Telegram($http, $settings->token, $settings->chatId, $settings->topicId))->send($report->message());
@@ -73,13 +84,16 @@ final class ReportCommand extends Command implements Isolatable
     }
 
     /**
-     * Long enough for the slowest possible run: two scans per target and the message.
+     * Long enough for the slowest possible run: two scans per target, every lookup for its programs and the
+     * message.
      */
     public function isolationLockExpiresAt(): DateInterval
     {
         try {
             $settings = Settings::read($this->laravel->make(Repository::class));
-            $seconds = count($settings->targets) * 2 * ($settings->timeout + Trivy::GRACE_SECONDS) + 120;
+            $programs = array_sum(array_map(static fn (Target $target): int => count($target->programs), $settings->targets));
+            $scans = count($settings->targets) * 2 + $programs * Programs::SCANS;
+            $seconds = $scans * ($settings->timeout + Trivy::GRACE_SECONDS) + $programs * Programs::LONGEST_LOOKUP_SECONDS + 120;
         } catch (InvalidConfiguration) {
             $seconds = 60;
         }
