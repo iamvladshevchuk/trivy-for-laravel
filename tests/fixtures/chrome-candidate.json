@@ -1,0 +1,72 @@
+[
+  {
+    "class": "os-pkgs",
+    "type": "ubuntu",
+    "packages": 1,
+    "vulnerabilities": []
+  },
+  {
+    "class": "lang-pkgs",
+    "type": "gobinary",
+    "packages": 1,
+    "vulnerabilities": [
+      {
+        "id": "CVE-2026-97044",
+        "package": "stdlib",
+        "fixed": true
+      },
+      {
+        "id": "CVE-2026-97048",
+        "package": "stdlib",
+        "fixed": true
+      },
+      {
+        "id": "CVE-2026-97049",
+        "package": "stdlib",
+        "fixed": true
+      },
+      {
+        "id": "CVE-2026-97050",
+        "package": "stdlib",
+        "fixed": true
+      },
+      {
+        "id": "CVE-2026-97053",
+        "package": "stdlib",
+        "fixed": true
+      }
+    ]
+  },
+  {
+    "class": "lang-pkgs",
+    "type": "gobinary",
+    "packages": 1,
+    "vulnerabilities": [
+      {
+        "id": "CVE-2026-97044",
+        "package": "stdlib",
+        "fixed": true
+      },
+      {
+        "id": "CVE-2026-97048",
+        "package": "stdlib",
+        "fixed": true
+      },
+      {
+        "id": "CVE-2026-97049",
+        "package": "stdlib",
+        "fixed": true
+      },
+      {
+        "id": "CVE-2026-97050",
+        "package": "stdlib",
+        "fixed": true
+      },
+      {
+        "id": "CVE-2026-97053",
+        "package": "stdlib",
+        "fixed": true
+      }
+    ]
+  }
+]

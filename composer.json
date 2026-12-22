@@ -1,0 +1,59 @@
+{
+    "name": "iamvladshevchuk/trivy-for-laravel",
+    "description": "Scan a Laravel app, its container images and its host with Trivy, and get one brief Telegram message.",
+    "keywords": [
+        "laravel",
+        "trivy",
+        "security",
+        "vulnerabilities",
+        "telegram"
+    ],
+    "homepage": "https://github.com/iamvladshevchuk/trivy-for-laravel",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Vlad Shevchuk",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "illuminate/console": "^12.0|^13.0",
+        "illuminate/contracts": "^12.0|^13.0",
+        "illuminate/http": "^12.0|^13.0",
+        "illuminate/process": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.20",
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpunit/phpunit": "^11.5|^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "TrivyForLaravel\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "TrivyForLaravel\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "vendor/bin/phpunit",
+        "analyse": "vendor/bin/phpstan analyse",
+        "format": "vendor/bin/pint"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "TrivyForLaravel\\TrivyForLaravelServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable"
+}

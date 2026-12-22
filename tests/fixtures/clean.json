@@ -1,0 +1,8 @@
+[
+  {
+    "class": "os-pkgs",
+    "type": "debian",
+    "packages": 1,
+    "vulnerabilities": []
+  }
+]

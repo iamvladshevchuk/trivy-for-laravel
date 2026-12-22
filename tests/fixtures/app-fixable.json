@@ -1,0 +1,56 @@
+[
+  {
+    "class": "os-pkgs",
+    "type": "debian",
+    "packages": 1,
+    "vulnerabilities": [
+      {
+        "id": "CVE-2026-76642",
+        "package": "bsdutils",
+        "fixed": false
+      },
+      {
+        "id": "CVE-2026-78408",
+        "package": "bsdutils",
+        "fixed": false
+      },
+      {
+        "id": "CVE-2026-78409",
+        "package": "bsdutils",
+        "fixed": false
+      },
+      {
+        "id": "CVE-2026-78410",
+        "package": "bsdutils",
+        "fixed": false
+      },
+      {
+        "id": "CVE-2026-12064",
+        "package": "curl",
+        "fixed": false
+      },
+      {
+        "id": "CVE-2026-136270",
+        "package": "libc-bin",
+        "fixed": true
+      }
+    ]
+  },
+  {
+    "class": "lang-pkgs",
+    "type": "gobinary",
+    "packages": 1,
+    "vulnerabilities": [
+      {
+        "id": "CVE-2026-97044",
+        "package": "golang.org/x/net",
+        "fixed": true
+      },
+      {
+        "id": "CVE-2026-97044",
+        "package": "stdlib",
+        "fixed": true
+      }
+    ]
+  }
+]
