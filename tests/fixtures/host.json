@@ -3,38 +3,57 @@
     "class": "os-pkgs",
     "type": "ubuntu",
     "target": "/host (ubuntu 24.04)",
-    "packages": 7,
+    "packages": 8,
     "programs": [
       null,
       {
+        "package": "linux-base",
+        "source": "linux-base",
+        "epoch": 0,
+        "version": "4.5ubuntu9+24.04.2",
+        "release": ""
+      },
+      {
         "package": "linux-image-6.8.0-155-generic",
         "source": "linux-signed",
-        "version": "6.8.0-155.155"
+        "epoch": 0,
+        "version": "6.8.0",
+        "release": "155.155"
       },
       {
         "package": "linux-image-6.8.0-163-generic",
         "source": "linux-signed",
-        "version": "6.8.0-163.163"
+        "epoch": 0,
+        "version": "6.8.0",
+        "release": "163.163"
       },
       {
         "package": "linux-image-virtual",
         "source": "linux-meta",
-        "version": "6.8.0-163.163"
+        "epoch": 0,
+        "version": "6.8.0",
+        "release": "163.163"
       },
       {
         "package": "linux-modules-6.8.0-155-generic",
         "source": "linux",
-        "version": "6.8.0-155.155"
+        "epoch": 0,
+        "version": "6.8.0",
+        "release": "155.155"
       },
       {
         "package": "linux-modules-6.8.0-163-generic",
         "source": "linux",
-        "version": "6.8.0-163.163"
+        "epoch": 0,
+        "version": "6.8.0",
+        "release": "163.163"
       },
       {
         "package": "linux-tools-common",
         "source": "linux",
-        "version": "6.8.0-163.163"
+        "epoch": 0,
+        "version": "6.8.0",
+        "release": "163.163"
       }
     ],
     "vulnerabilities": [

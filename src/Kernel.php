@@ -29,18 +29,20 @@ final readonly class Kernel
 
     public function installed(Scan $scan): ?RunningKernel
     {
-        $modules = "linux-modules-{$this->running}";
-        $source = $scan->kernelSources[$modules] ?? '';
+        $modules = $scan->kernelPackages["linux-modules-{$this->running}"] ?? null;
 
-        if ($source === ''
+        if ($modules === null
             || ! $this->isInstalled($scan)
             || preg_match('/^(\d+\.\d+\.\d+-\d+)-[a-z]/', $this->running, $release) !== 1
             || preg_match('/^#(\d[\d.~]*)-Ubuntu /', $this->build, $upload) !== 1
-            || ($scan->packages[$modules] ?? '') !== "{$release[1]}.{$upload[1]}") {
+            || $modules->version !== "{$release[1]}.{$upload[1]}") {
             return null;
         }
 
-        return new RunningKernel($scan->system, $source, $scan->packages[$modules], array_keys($scan->kernelSources, $source, true));
+        return new RunningKernel($scan->system, $modules->source, $modules->version, array_keys(array_filter(
+            $scan->kernelPackages,
+            static fn (KernelPackage $package): bool => $package->source === $modules->source,
+        )));
     }
 
     public function isUnrecognised(Scan $scan): bool

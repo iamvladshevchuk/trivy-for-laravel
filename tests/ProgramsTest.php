@@ -669,7 +669,8 @@ final class ProgramsTest extends TestCase
     private function image(string $package, string $version): string
     {
         $results = json_decode($this->fixture('clean'), true);
-        $results[0]['programs'] = [null, ['package' => $package, 'version' => $version]];
+        [$version, $release] = [...explode('-', $version, 2), '1'];
+        $results[0]['programs'] = [null, ['package' => $package, 'source' => $package, 'epoch' => 0, 'version' => $version, 'release' => $release]];
 
         return (string) json_encode($results);
     }

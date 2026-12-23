@@ -1,0 +1,70 @@
+Package: linux-base
+Status: install ok installed
+Section: kernel
+Maintainer: Ubuntu Kernel Team
+Architecture: all
+Version: 4.5ubuntu9+24.04.2
+Description: Linux image base package
+
+Package: linux-image-6.8.0-155-generic
+Status: install ok installed
+Section: kernel
+Maintainer: Canonical Kernel Team
+Architecture: amd64
+Source: linux-signed
+Version: 6.8.0-155.155
+Description: Signed kernel image generic
+
+Package: linux-image-6.8.0-163-generic
+Status: install ok installed
+Section: kernel
+Maintainer: Canonical Kernel Team
+Architecture: amd64
+Source: linux-signed
+Version: 6.8.0-163.163
+Description: Signed kernel image generic
+
+Package: linux-image-virtual
+Status: install ok installed
+Section: kernel
+Maintainer: Ubuntu Kernel Team
+Architecture: amd64
+Source: linux-meta
+Version: 6.8.0-163.163
+Description: Virtual Linux kernel image
+
+Package: linux-modules-6.8.0-155-generic
+Status: install ok installed
+Section: kernel
+Maintainer: Ubuntu Kernel Team
+Architecture: amd64
+Source: linux
+Version: 6.8.0-155.155
+Description: Linux kernel extra modules for version 6.8.0 on 64 bit x86 SMP
+
+Package: linux-modules-6.8.0-163-generic
+Status: install ok installed
+Section: kernel
+Maintainer: Ubuntu Kernel Team
+Architecture: amd64
+Source: linux
+Version: 6.8.0-163.163
+Description: Linux kernel extra modules for version 6.8.0 on 64 bit x86 SMP
+
+Package: linux-tools-common
+Status: install ok installed
+Section: kernel
+Maintainer: Ubuntu Kernel Team
+Architecture: all
+Source: linux
+Version: 6.8.0-163.163
+Description: Linux kernel version specific tools for version 6.8.0
+
+Package: qemu-guest-agent
+Status: install ok installed
+Section: otherosfs
+Maintainer: Ubuntu Developers
+Architecture: amd64
+Source: qemu
+Version: 1:8.2.2+ds-0ubuntu1.20
+Description: Guest-side qemu-system agent

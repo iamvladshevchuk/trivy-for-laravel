@@ -26,7 +26,7 @@ final readonly class Trivy
             "type": {{ toJson $result.Type }},
             "target": {{ toJson $result.Target }},
             "packages": {{ len $result.Packages }},
-            "programs": [null{{ range $result.Packages }}{{ if or (eq .Name "mysql-community-server-minimal") (eq .Name "mysql-community-server") (eq .Name "google-chrome-stable") (hasPrefix "linux-image-" .Name) (hasPrefix "linux" .SrcName) }}, {"package": {{ toJson .Name }}, "source": {{ toJson .SrcName }}, "version": {{ toJson .Version }}}{{ end }}{{ end }}],
+            "programs": [null{{ range $result.Packages }}{{ if or (eq .Name "mysql-community-server-minimal") (eq .Name "mysql-community-server") (eq .Name "google-chrome-stable") (hasPrefix "linux-image-" .Name) (hasPrefix "linux" .SrcName) }}, {"package": {{ toJson .Name }}, "source": {{ toJson .SrcName }}, "epoch": {{ toJson .Epoch }}, "version": {{ toJson .Version }}, "release": {{ toJson .Release }}}{{ end }}{{ end }}],
             "vulnerabilities": [{{ range $j, $found := $result.Vulnerabilities }}{{ if $j }},{{ end }}
                 {"id": {{ toJson $found.VulnerabilityID }}, "package": {{ toJson $found.PkgName }}, "version": {{ toJson $found.InstalledVersion }}, "fixed": {{ if $found.FixedVersion }}true{{ else }}false{{ end }}}
             {{- end }}]
@@ -72,7 +72,7 @@ final readonly class Trivy
             throw ScanIncomplete::because($subject, $needsOsPackages ? 'no operating system packages were found' : 'no packages were found');
         }
 
-        return new Scan($this->findings($results), $this->packages($results), $this->system($results), $this->kernelSources($results));
+        return new Scan($this->findings($results), $this->packages($results), $this->system($results), $this->kernelPackages($results));
     }
 
     /**
@@ -264,23 +264,34 @@ final readonly class Trivy
 
     /**
      * @param  list<array<array-key, mixed>>  $results
-     * @return array<string, string>
+     * @return array<string, KernelPackage>
      */
-    private function kernelSources(array $results): array
+    private function kernelPackages(array $results): array
     {
-        $sources = [];
+        $packages = [];
 
         foreach ($results as $result) {
             foreach (($result['class'] ?? null) === 'os-pkgs' ? $this->rows($result['programs'] ?? null) : [] as $package) {
                 $source = $this->text($package['source'] ?? null);
 
                 if (str_starts_with($source, 'linux')) {
-                    $sources[$this->text($package['package'] ?? null)] = $source;
+                    $packages[$this->text($package['package'] ?? null)] = new KernelPackage($source, $this->fullVersion($package));
                 }
             }
         }
 
-        return $sources;
+        return $packages;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $package
+     */
+    private function fullVersion(array $package): string
+    {
+        $epoch = $package['epoch'] ?? null;
+        $release = $this->text($package['release'] ?? null);
+
+        return (is_int($epoch) && $epoch > 0 ? "{$epoch}:" : '').$this->text($package['version'] ?? null).($release === '' ? '' : "-{$release}");
     }
 
     /**

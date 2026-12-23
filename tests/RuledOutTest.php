@@ -336,6 +336,9 @@ final class RuledOutTest extends TestCase
         $finding = static fn (array $changes): callable => static fn (array $result): array => [
             ...$result, 'vulnerabilities' => array_map(static fn (array $found): array => [...$found, ...$changes], $result['vulnerabilities']),
         ];
+        $package = static fn (array $changes): callable => static fn (array $result): array => [
+            ...$result, 'programs' => array_map(static fn (?array $row): ?array => $row === null ? null : [...$row, ...$changes], $result['programs']),
+        ];
 
         return [
             'another package' => [$finding(['package' => 'qemu-guest-agent'])],
@@ -346,7 +349,10 @@ final class RuledOutTest extends TestCase
             'another Ubuntu release' => [static fn (array $result): array => [...$result, 'target' => '/ (ubuntu 22.04)']],
             'another distribution' => [static fn (array $result): array => [...$result, 'target' => '/ (debian 13.1)', 'type' => 'debian']],
             'an unknown system' => [static fn (array $result): array => [...$result, 'target' => '/']],
-            'no source package' => [static fn (array $result): array => [...$result, 'programs' => array_map(static fn (array $row): array => array_diff_key($row, ['source' => 0]), array_filter($result['programs']))], ', running kernel not recognised'],
+            'no source package' => [$package(['source' => '']), ', running kernel not recognised'],
+            'no revision' => [$package(['release' => '']), ', running kernel not recognised'],
+            'another revision' => [$package(['release' => '163.162']), ', running kernel not recognised'],
+            'an epoch' => [$package(['epoch' => 1]), ', running kernel not recognised'],
         ];
     }
 
@@ -420,7 +426,7 @@ final class RuledOutTest extends TestCase
     {
         $this->runningKernel('7.0.0-48-generic', '#48-Ubuntu SMP');
         $scan = $this->host(['CVE-2026-3886']);
-        $scan[0]['programs'] = [null, ['package' => 'linux-libc-dev', 'source' => 'linux', 'version' => '6.8.0-163.163']];
+        $scan[0]['programs'] = [null, ['package' => 'linux-libc-dev', 'source' => 'linux', 'epoch' => 0, 'version' => '6.8.0', 'release' => '163.163']];
         $scan[0]['vulnerabilities'][] = ['id' => 'CVE-2026-100026', 'package' => 'linux-libc-dev', 'version' => '6.8.0-163.163', 'fixed' => false];
         $this->fakeTracker([]);
 
@@ -455,7 +461,11 @@ final class RuledOutTest extends TestCase
     public function test_a_hardware_enablement_kernel_is_looked_up_under_its_own_source(): void
     {
         $this->runningKernel('7.0.0-56-generic', '#56~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC');
-        $scan = str_replace(['6.8.0-163.163', '6.8.0-163', '"linux"'], ['7.0.0-56.56~24.04.1', '7.0.0-56', '"linux-hwe-7.0"'], (string) json_encode($this->host(['CVE-2026-100026'])));
+        $scan = str_replace(
+            ['6.8.0-163.163', '"6.8.0","release":"163.163"', '6.8.0-163', '"linux"'],
+            ['7.0.0-56.56~24.04.1', '"7.0.0","release":"56.56~24.04.1"', '7.0.0-56', '"linux-hwe-7.0"'],
+            (string) json_encode($this->host(['CVE-2026-100026'])),
+        );
         $this->fakeTracker(['CVE-2026-100026' => "needed\nnoble_linux-hwe-7.0: pending (7.0.0-56.56~24.04.1)"]);
 
         $this->assertReport("✅ No high or critical vulnerabilities (1 ruled out)\nApp: 1 ruled out: 1 already fixed", json_decode($scan, true));

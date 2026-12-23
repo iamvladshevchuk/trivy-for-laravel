@@ -114,7 +114,7 @@ final class CountingTest extends TestCase
     public function test_only_packages_of_another_kernel_are_ignored(string $running, string $package, bool $counts): void
     {
         $scan = $this->scan([['CVE-2026-100026', $package, false]]);
-        $scan[0]['programs'][] = ['package' => "linux-image-{$running}", 'version' => '1'];
+        $scan[0]['programs'][] = ['package' => "linux-image-{$running}", 'source' => 'linux-signed', 'epoch' => 0, 'version' => '6.8.0', 'release' => '163.163'];
 
         $this->assertHost($counts ? '⚠️ 1 waiting' : '✅ No high or critical vulnerabilities', $running, $scan, $counts ? '' : '(1 only in kernels that are not running)');
     }

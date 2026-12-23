@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace TrivyForLaravel\Programs;
 
-use Illuminate\Support\Str;
 use TrivyForLaravel\Exceptions\ScanIncomplete;
 use TrivyForLaravel\Trivy;
 
@@ -74,7 +73,7 @@ final readonly class Programs
         $version = match ($program) {
             Program::Php => PHP_VERSION,
             Program::Redis => $this->trivy->imageVariable($subject, $image, 'REDIS_VERSION'),
-            Program::Mysql => Str::before($packages['mysql-community-server-minimal'] ?? $packages['mysql-community-server'] ?? '', '-'),
+            Program::Mysql => $packages['mysql-community-server-minimal'] ?? $packages['mysql-community-server'] ?? '',
             Program::Chrome => $packages['google-chrome-stable'] ?? '',
         };
 
