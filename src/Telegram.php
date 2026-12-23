@@ -26,14 +26,14 @@ final readonly class Telegram
     /**
      * @throws MessageNotSent
      */
-    public function send(string $message): void
+    public function send(string $html): void
     {
-        $response = $this->post($message);
+        $response = $this->post($html);
 
         if ($response->status() === 429) {
             $retryAfter = $response->json('parameters.retry_after');
             Sleep::for(min(is_int($retryAfter) ? max(1, $retryAfter) : 1, self::LONGEST_WAIT_SECONDS))->seconds();
-            $response = $this->post($message);
+            $response = $this->post($html);
         }
 
         if ($response->json('ok') !== true) {
@@ -49,7 +49,7 @@ final readonly class Telegram
     /**
      * The URL holds the token and client exceptions quote the URL, so none of them may leave this method.
      */
-    private function post(string $message): Response
+    private function post(string $html): Response
     {
         try {
             return $this->http
@@ -59,7 +59,8 @@ final readonly class Telegram
                 ->post("https://api.telegram.org/bot{$this->token}/sendMessage", array_filter([
                     'chat_id' => $this->chatId,
                     'message_thread_id' => $this->topicId,
-                    'text' => $message,
+                    'text' => $html,
+                    'parse_mode' => 'HTML',
                 ], static fn (int|string|null $value): bool => $value !== null));
         } catch (Throwable) {
             throw MessageNotSent::unreachable();

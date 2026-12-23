@@ -37,7 +37,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent('✅ Shop security: nothing found');
+        $this->assertSent('✅ <b>No high or critical vulnerabilities</b>');
         Process::assertRanTimes(static fn (): bool => true, 2);
         Exceptions::assertNothingReported();
     }
@@ -49,7 +49,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 1 fixable, 7 waiting\nApp: 1 fixable, 7 waiting");
+        $this->assertSent("❌ <b>1 fixable, 7 waiting</b>\n\n<blockquote><b>App:</b> 1 fixable, 7 waiting</blockquote>");
     }
 
     public function test_a_fix_inside_a_compiled_binary_only_waits(): void
@@ -59,7 +59,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("⚠️ Shop security: 7 waiting\nApp: 7 waiting");
+        $this->assertSent("⚠️ <b>7 waiting</b>\n\n<blockquote><b>App:</b> 7 waiting</blockquote>");
     }
 
     public function test_an_image_is_compared_with_its_candidate(): void
@@ -73,7 +73,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 2 fixable, 3 waiting\nRedis: 2 fixable, 3 waiting");
+        $this->assertSent("❌ <b>2 fixable, 3 waiting</b>\n\n<blockquote><b>Redis:</b> 2 fixable, 3 waiting</blockquote>");
     }
 
     public function test_an_image_whose_candidate_is_no_better_only_waits(): void
@@ -86,7 +86,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("⚠️ Shop security: 3 waiting\nRedis: 3 waiting");
+        $this->assertSent("⚠️ <b>3 waiting</b>\n\n<blockquote><b>Redis:</b> 3 waiting</blockquote>");
     }
 
     public function test_the_same_package_in_several_binaries_is_counted_per_binary(): void
@@ -101,7 +101,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 13 fixable, 5 waiting\nChrome: 13 fixable, 5 waiting");
+        $this->assertSent("❌ <b>13 fixable, 5 waiting</b>\n\n<blockquote><b>Chrome:</b> 13 fixable, 5 waiting</blockquote>");
     }
 
     public function test_a_fixable_finding_outranks_an_incomplete_scan(): void
@@ -115,7 +115,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❌ Shop security: 2 fixable, 3 waiting\nApp: scan failed\nRedis: 2 fixable, 3 waiting");
+        $this->assertSent("❌ <b>2 fixable, 3 waiting</b>\n\n<blockquote><b>App:</b> scan failed\n<b>Redis:</b> 2 fixable, 3 waiting</blockquote>");
     }
 
     public function test_an_incomplete_scan_outranks_waiting_findings(): void
@@ -128,7 +128,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete, 7 waiting\nApp: 7 waiting\nRedis: scan failed");
+        $this->assertSent("❔ <b>scan incomplete, 7 waiting</b>\n\n<blockquote><b>App:</b> 7 waiting\n<b>Redis:</b> scan failed</blockquote>");
     }
 
     /**
@@ -171,7 +171,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nApp: scan failed");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>App:</b> scan failed</blockquote>");
         $this->assertReported(ScanIncomplete::class, "The Trivy scan of [App] is incomplete: {$reason}.");
     }
 
@@ -186,7 +186,7 @@ final class ReportCommandTest extends TestCase
         $this->artisan('trivy:report')->assertExitCode(1);
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nApp: scan failed", '✅ Shop security: nothing found');
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>App:</b> scan failed</blockquote>", '✅ <b>No high or critical vulnerabilities</b>');
         $this->assertReported(ScanIncomplete::class, 'The Trivy scan of [App] is incomplete: no packages were found.');
     }
 
@@ -201,7 +201,7 @@ final class ReportCommandTest extends TestCase
             ->expectsOutputToContain('could not be reported')
             ->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nApp: scan failed");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>App:</b> scan failed</blockquote>");
     }
 
     public function test_a_failed_candidate_scan_keeps_the_findings_as_waiting(): void
@@ -214,7 +214,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete, 5 waiting\nRedis: 5 waiting, candidate check incomplete");
+        $this->assertSent("❔ <b>scan incomplete, 5 waiting</b>\n\n<blockquote><b>Redis:</b> 5 waiting, candidate check incomplete</blockquote>");
         $this->assertReported(ScanIncomplete::class, 'The Trivy scan of [Redis candidate] is incomplete: Trivy exited with code 1.');
     }
 
@@ -277,6 +277,28 @@ final class ReportCommandTest extends TestCase
         $this->assertStringNotContainsString('APP_KEY', $environment);
     }
 
+    public function test_a_target_name_cannot_break_the_markup(): void
+    {
+        $this->fakeTelegram();
+        $this->fakeTrivy(['/' => $this->fixture('app-waiting')]);
+        config()->set('trivy-for-laravel.targets.0.name', "</b>R&D's \"<app>\" \xff");
+
+        $this->artisan('trivy:report')->assertExitCode(0);
+
+        $this->assertSent("⚠️ <b>7 waiting</b>\n\n<blockquote><b>&lt;/b&gt;R&amp;D&#039;s &quot;&lt;app&gt;&quot; \u{FFFD}:</b> 7 waiting</blockquote>");
+    }
+
+    public function test_a_report_name_left_in_a_published_config_is_ignored(): void
+    {
+        $this->fakeTelegram();
+        $this->fakeTrivy(['/' => $this->fixture('clean')]);
+        config()->set('trivy-for-laravel.name', 'Shop security');
+
+        $this->artisan('trivy:report')->expectsOutput('✅ No high or critical vulnerabilities')->assertExitCode(0);
+
+        $this->assertSent('✅ <b>No high or critical vulnerabilities</b>');
+    }
+
     public function test_the_topic_is_sent_only_when_it_is_set(): void
     {
         $this->fakeTelegram();
@@ -287,8 +309,8 @@ final class ReportCommandTest extends TestCase
         $this->artisan('trivy:report')->assertExitCode(0);
 
         $this->assertSame([
-            ['chat_id' => '-100200300', 'text' => '✅ Shop security: nothing found'],
-            ['chat_id' => '-100200300', 'message_thread_id' => 42, 'text' => '✅ Shop security: nothing found'],
+            ['chat_id' => '-100200300', 'text' => '✅ <b>No high or critical vulnerabilities</b>', 'parse_mode' => 'HTML'],
+            ['chat_id' => '-100200300', 'message_thread_id' => 42, 'text' => '✅ <b>No high or critical vulnerabilities</b>', 'parse_mode' => 'HTML'],
         ], $this->sentMessages());
     }
 
@@ -305,7 +327,7 @@ final class ReportCommandTest extends TestCase
         $this->artisan('trivy:report')->assertExitCode(0);
 
         $this->assertSame([], $events);
-        $this->assertSent('✅ Shop security: nothing found');
+        $this->assertSent('✅ <b>No high or critical vulnerabilities</b>');
     }
 
     public function test_a_refused_message_fails_without_the_token(): void
@@ -314,6 +336,15 @@ final class ReportCommandTest extends TestCase
         $this->fakeTrivy(['/' => $this->fixture('clean')]);
 
         $this->assertFailsWithoutTheToken('The Trivy report was not sent: Telegram answered 401 (Unauthorized: [token]).');
+    }
+
+    public function test_a_message_that_telegram_cannot_parse_is_not_silent(): void
+    {
+        $description = "Bad Request: can't parse entities: Can't find end tag corresponding to start tag \"b\"";
+        $this->http->fake(['*' => Http::response(['ok' => false, 'error_code' => 400, 'description' => $description], 400)]);
+        $this->fakeTrivy(['/' => $this->fixture('clean')]);
+
+        $this->assertFailsWithoutTheToken("The Trivy report was not sent: Telegram answered 400 ({$description}).");
     }
 
     public function test_an_unreachable_telegram_fails_without_the_token(): void
@@ -363,7 +394,6 @@ final class ReportCommandTest extends TestCase
     public static function wrongSettings(): array
     {
         return [
-            'no name' => ['name', '', 'name'],
             'no token' => ['telegram.token', null, 'telegram.token'],
             'malformed token' => ['telegram.token', 'secret-bot-token', 'telegram.token'],
             'no chat' => ['telegram.chat_id', null, 'telegram.chat_id'],
@@ -421,7 +451,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent('✅ Shop security: nothing found');
+        $this->assertSent('✅ <b>No high or critical vulnerabilities</b>');
         $this->assertSame(gethostname(), app(Kernel::class)->all()['trivy:report']->isolatableId());
     }
 

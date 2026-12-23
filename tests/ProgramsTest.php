@@ -47,7 +47,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent('✅ Shop security: nothing found');
+        $this->assertSent('✅ <b>No high or critical vulnerabilities</b>');
         Exceptions::assertNothingReported();
     }
 
@@ -56,9 +56,9 @@ final class ProgramsTest extends TestCase
         $this->fakePhp(scan: $this->fixture('app-waiting'));
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("❌ 1 fixable, 7 waiting\nApp: 1 fixable, 7 waiting (PHP ".self::NEXT_PHP.' is out)')->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 1 fixable, 7 waiting\nApp: 1 fixable, 7 waiting (PHP ".self::NEXT_PHP.' is out)');
+        $this->assertSent("❌ <b>1 fixable, 7 waiting</b>\n\n<blockquote><b>App:</b> 1 fixable, 7 waiting</blockquote>");
     }
 
     public function test_a_newer_php_release_without_security_fixes_is_no_finding(): void
@@ -68,7 +68,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent('✅ Shop security: nothing found');
+        $this->assertSent('✅ <b>No high or critical vulnerabilities</b>');
     }
 
     public function test_an_unsupported_php_branch_is_fixable(): void
@@ -76,9 +76,9 @@ final class ProgramsTest extends TestCase
         $this->fakePhp(newest: PHP_VERSION, branches: ['99.9']);
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("❌ 1 fixable\nApp: 1 fixable (PHP ".self::LINE.' is unsupported)')->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 1 fixable\nApp: 1 fixable (PHP ".self::LINE.' is unsupported)');
+        $this->assertSent("❌ <b>1 fixable</b>\n\n<blockquote><b>App:</b> 1 fixable</blockquote>");
     }
 
     public function test_known_php_vulnerabilities_are_fixable_when_a_fixed_version_exists(): void
@@ -88,7 +88,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 1 fixable, 1 waiting\nApp: 1 fixable, 1 waiting");
+        $this->assertSent("❌ <b>1 fixable, 1 waiting</b>\n\n<blockquote><b>App:</b> 1 fixable, 1 waiting</blockquote>");
     }
 
     public function test_php_is_incomplete_when_trivy_finds_nothing_for_an_old_version(): void
@@ -98,7 +98,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nApp: PHP check incomplete");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>App:</b> PHP check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [App] is incomplete: Trivy does not know PHP.');
     }
 
@@ -109,7 +109,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nApp: PHP check incomplete");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>App:</b> PHP check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [App] is incomplete: php.net does not list PHP '.PHP_VERSION.'.');
     }
 
@@ -120,7 +120,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete, 7 waiting\nApp: 7 waiting, PHP check incomplete");
+        $this->assertSent("❔ <b>scan incomplete, 7 waiting</b>\n\n<blockquote><b>App:</b> 7 waiting, PHP check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [App] is incomplete: php.net answered 502.');
         Sleep::assertSequence([Sleep::for(30)->seconds()]);
     }
@@ -132,7 +132,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❌ Shop security: 1 fixable\nApp: 1 fixable, PHP check incomplete");
+        $this->assertSent("❌ <b>1 fixable</b>\n\n<blockquote><b>App:</b> 1 fixable, PHP check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [App] is incomplete: php.net could not be reached.');
     }
 
@@ -141,9 +141,9 @@ final class ProgramsTest extends TestCase
         $this->fakePhp(scan: Process::result(exitCode: 1));
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->assertExitCode(1);
+        $this->artisan('trivy:report')->expectsOutput("❌ 1 fixable\nApp: 1 fixable (PHP ".self::NEXT_PHP.' is out), scan failed')->assertExitCode(1);
 
-        $this->assertSent("❌ Shop security: 1 fixable\nApp: 1 fixable (PHP ".self::NEXT_PHP.' is out), scan failed');
+        $this->assertSent("❌ <b>1 fixable</b>\n\n<blockquote><b>App:</b> 1 fixable, scan failed</blockquote>");
     }
 
     public function test_a_source_is_asked_once_more_after_a_rate_limit(): void
@@ -156,9 +156,9 @@ final class ProgramsTest extends TestCase
             $answers['releases'],
         ])]);
 
-        $this->artisan('trivy:report')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("❌ 1 fixable\nApp: 1 fixable (PHP ".self::NEXT_PHP.' is out)')->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 1 fixable\nApp: 1 fixable (PHP ".self::NEXT_PHP.' is out)');
+        $this->assertSent("❌ <b>1 fixable</b>\n\n<blockquote><b>App:</b> 1 fixable</blockquote>");
         Sleep::assertSequence([Sleep::for(30)->seconds()]);
     }
 
@@ -168,13 +168,13 @@ final class ProgramsTest extends TestCase
     public static function redisVersions(): array
     {
         return [
-            'current' => ['8.10.5', '8.12.2', '✅ Shop security: nothing found'],
-            'candidate on a newer line' => ['8.10.2', '8.12.2', "❌ Shop security: 1 fixable\nRedis: 1 fixable (Redis 8.10.5 is out)"],
-            'candidate with one of two security releases' => ['8.10.2', '8.10.4', "❌ Shop security: 1 fixable\nRedis: 1 fixable (Redis 8.10.5 is out)"],
-            'candidate with only a bug fix release' => ['8.10.3', '8.10.4', "⚠️ Shop security: 1 waiting\nRedis: 1 waiting (Redis 8.10.5 is out)"],
-            'candidate on a newer line that is behind too' => ['8.10.2', '8.12.1', "⚠️ Shop security: 1 waiting\nRedis: 1 waiting (Redis 8.10.5 is out)"],
-            'unsupported line' => ['8.6.10', '8.12.1', "❌ Shop security: 1 fixable\nRedis: 1 fixable (Redis 8.6 is unsupported)"],
-            'candidate on the same unsupported line' => ['8.6.10', '8.6.10', "⚠️ Shop security: 1 waiting\nRedis: 1 waiting (Redis 8.6 is unsupported)"],
+            'current' => ['8.10.5', '8.12.2', '✅ No high or critical vulnerabilities'],
+            'candidate on a newer line' => ['8.10.2', '8.12.2', "❌ 1 fixable\nRedis: 1 fixable (Redis 8.10.5 is out)"],
+            'candidate with one of two security releases' => ['8.10.2', '8.10.4', "❌ 1 fixable\nRedis: 1 fixable (Redis 8.10.5 is out)"],
+            'candidate with only a bug fix release' => ['8.10.3', '8.10.4', "⚠️ 1 waiting\nRedis: 1 waiting (Redis 8.10.5 is out)"],
+            'candidate on a newer line that is behind too' => ['8.10.2', '8.12.1', "⚠️ 1 waiting\nRedis: 1 waiting (Redis 8.10.5 is out)"],
+            'unsupported line' => ['8.6.10', '8.12.1', "❌ 1 fixable\nRedis: 1 fixable (Redis 8.6 is unsupported)"],
+            'candidate on the same unsupported line' => ['8.6.10', '8.6.10', "⚠️ 1 waiting\nRedis: 1 waiting (Redis 8.6 is unsupported)"],
         ];
     }
 
@@ -184,9 +184,7 @@ final class ProgramsTest extends TestCase
         $this->fakeRedis($current, $candidate);
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->assertExitCode(0);
-
-        $this->assertSent($message);
+        $this->artisan('trivy:report')->expectsOutput($message)->assertExitCode(0);
     }
 
     public function test_known_redis_vulnerabilities_are_fixable_when_the_candidate_has_fewer(): void
@@ -199,7 +197,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 1 fixable, 1 waiting\nRedis: 1 fixable, 1 waiting");
+        $this->assertSent("❌ <b>1 fixable, 1 waiting</b>\n\n<blockquote><b>Redis:</b> 1 fixable, 1 waiting</blockquote>");
     }
 
     public function test_a_security_release_without_the_urgency_word_counts(): void
@@ -209,9 +207,9 @@ final class ProgramsTest extends TestCase
             ['tag_name' => '8.10.6', 'draft' => false, 'prerelease' => false, 'body' => "Redis 8.10.6\r\n\r\n### Security fixes\r\n\r\n- (CVE-2026-1) A fix"],
         ])]);
 
-        $this->artisan('trivy:report')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("❌ 1 fixable\nRedis: 1 fixable (Redis 8.10.6 is out)")->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 1 fixable\nRedis: 1 fixable (Redis 8.10.6 is out)");
+        $this->assertSent("❌ <b>1 fixable</b>\n\n<blockquote><b>Redis:</b> 1 fixable</blockquote>");
     }
 
     public function test_an_image_without_a_redis_version_is_incomplete(): void
@@ -221,7 +219,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nRedis: Redis check incomplete");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>Redis:</b> Redis check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [Redis] is incomplete: the version of Redis was not found.');
     }
 
@@ -240,9 +238,9 @@ final class ProgramsTest extends TestCase
         $this->fakeMysql('9.6.0', '9.7.4.1');
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("❌ 2 fixable\nMySQL: 2 fixable (MySQL 9.6 is unsupported)")->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 2 fixable\nMySQL: 2 fixable (MySQL 9.6 is unsupported)");
+        $this->assertSent("❌ <b>2 fixable</b>\n\n<blockquote><b>MySQL:</b> 2 fixable</blockquote>");
         Exceptions::assertNothingReported();
     }
 
@@ -251,9 +249,9 @@ final class ProgramsTest extends TestCase
         $this->fakeMysql('9.6.0', '9.6.0');
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("⚠️ 2 waiting\nMySQL: 2 waiting (MySQL 9.6 is unsupported)")->assertExitCode(0);
 
-        $this->assertSent("⚠️ Shop security: 2 waiting\nMySQL: 2 waiting (MySQL 9.6 is unsupported)");
+        $this->assertSent("⚠️ <b>2 waiting</b>\n\n<blockquote><b>MySQL:</b> 2 waiting</blockquote>");
     }
 
     /**
@@ -262,16 +260,16 @@ final class ProgramsTest extends TestCase
     public static function mysqlVersions(): array
     {
         return [
-            'newest release' => ['8.4.13', '9.7.4.1', '✅ Shop security: nothing found'],
-            'newer than the listed release' => ['9.7.4.1', '9.7.4.1', '✅ Shop security: nothing found'],
-            'candidate is the newest release' => ['8.4.11', '8.4.13', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 8.4.13 is out)"],
-            'candidate is one of two releases' => ['8.4.11', '8.4.12', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 8.4.13 is out)"],
-            'candidate is the same release' => ['8.4.11', '8.4.11', "⚠️ Shop security: 1 waiting\nMySQL: 1 waiting (MySQL 8.4.13 is out)"],
-            'candidate is a critical patch' => ['9.7.4', '9.7.4.1', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 9.7.4.1 is out)"],
-            'candidate is a critical patch with a package suffix' => ['9.7.4-1.el9', '9.7.4.1-1.el9', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 9.7.4.1 is out)"],
-            'candidate is newer than the listed release' => ['9.7.2', '9.7.10', "❌ Shop security: 1 fixable\nMySQL: 1 fixable (MySQL 9.7.10 is out)"],
-            'candidate is only a rebuilt package' => ['9.7.4-1.el9', '9.7.4-2.el9', '✅ Shop security: nothing found'],
-            'candidate is older' => ['9.7.4.1', '9.7.4', '✅ Shop security: nothing found'],
+            'newest release' => ['8.4.13', '9.7.4.1', '✅ No high or critical vulnerabilities'],
+            'newer than the listed release' => ['9.7.4.1', '9.7.4.1', '✅ No high or critical vulnerabilities'],
+            'candidate is the newest release' => ['8.4.11', '8.4.13', "❌ 1 fixable\nMySQL: 1 fixable (MySQL 8.4.13 is out)"],
+            'candidate is one of two releases' => ['8.4.11', '8.4.12', "❌ 1 fixable\nMySQL: 1 fixable (MySQL 8.4.13 is out)"],
+            'candidate is the same release' => ['8.4.11', '8.4.11', "⚠️ 1 waiting\nMySQL: 1 waiting (MySQL 8.4.13 is out)"],
+            'candidate is a critical patch' => ['9.7.4', '9.7.4.1', "❌ 1 fixable\nMySQL: 1 fixable (MySQL 9.7.4.1 is out)"],
+            'candidate is a critical patch with a package suffix' => ['9.7.4-1.el9', '9.7.4.1-1.el9', "❌ 1 fixable\nMySQL: 1 fixable (MySQL 9.7.4.1 is out)"],
+            'candidate is newer than the listed release' => ['9.7.2', '9.7.10', "❌ 1 fixable\nMySQL: 1 fixable (MySQL 9.7.10 is out)"],
+            'candidate is only a rebuilt package' => ['9.7.4-1.el9', '9.7.4-2.el9', '✅ No high or critical vulnerabilities'],
+            'candidate is older' => ['9.7.4.1', '9.7.4', '✅ No high or critical vulnerabilities'],
         ];
     }
 
@@ -281,9 +279,7 @@ final class ProgramsTest extends TestCase
         $this->fakeMysql($current, $candidate);
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->assertExitCode(0);
-
-        $this->assertSent($message);
+        $this->artisan('trivy:report')->expectsOutput($message)->assertExitCode(0);
     }
 
     public function test_a_failed_lookup_for_the_candidate_keeps_the_counts_and_waits(): void
@@ -293,9 +289,9 @@ final class ProgramsTest extends TestCase
             ? Http::response('', 503)
             : $this->nvdAnswer($request)]);
 
-        $this->artisan('trivy:report')->assertExitCode(1);
+        $this->artisan('trivy:report')->expectsOutput("❌ 1 fixable, 1 waiting\nMySQL: 1 fixable, 1 waiting (MySQL 9.6 is unsupported), MySQL check incomplete")->assertExitCode(1);
 
-        $this->assertSent("❌ Shop security: 1 fixable, 1 waiting\nMySQL: 1 fixable, 1 waiting (MySQL 9.6 is unsupported), MySQL check incomplete");
+        $this->assertSent("❌ <b>1 fixable, 1 waiting</b>\n\n<blockquote><b>MySQL:</b> 1 fixable, 1 waiting, MySQL check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [MySQL candidate] is incomplete: NVD answered 503.');
     }
 
@@ -306,7 +302,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nMySQL: MySQL check incomplete");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>MySQL:</b> MySQL check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [MySQL candidate] is incomplete: the version of MySQL was not found.');
     }
 
@@ -317,7 +313,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nMySQL: candidate check incomplete");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>MySQL:</b> candidate check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [MySQL candidate] is incomplete: Trivy exited with code 1.');
     }
 
@@ -326,9 +322,9 @@ final class ProgramsTest extends TestCase
         $this->fakeMysql('9.6.0', Process::result(exitCode: 1));
         $this->fakeSources(['services.nvd.nist.gov/*' => Http::response('', 503)]);
 
-        $this->artisan('trivy:report')->assertExitCode(1);
+        $this->artisan('trivy:report')->expectsOutput("❔ scan incomplete, 1 waiting\nMySQL: 1 waiting (MySQL 9.6 is unsupported), candidate check incomplete, MySQL check incomplete")->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete, 1 waiting\nMySQL: 1 waiting (MySQL 9.6 is unsupported), candidate check incomplete, MySQL check incomplete");
+        $this->assertSent("❔ <b>scan incomplete, 1 waiting</b>\n\n<blockquote><b>MySQL:</b> 1 waiting, candidate check incomplete, MySQL check incomplete</blockquote>");
         $this->assertSame([
             'The Trivy scan of [MySQL candidate] is incomplete: Trivy exited with code 1.',
             'The Trivy scan of [MySQL] is incomplete: NVD answered 503.',
@@ -343,7 +339,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nMySQL: MySQL check incomplete");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>MySQL:</b> MySQL check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [MySQL] is incomplete: the version of MySQL was not found.');
     }
 
@@ -352,9 +348,9 @@ final class ProgramsTest extends TestCase
         $this->fakeChrome('153.0.8010.47', '159.0.8154.58');
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("❌ 4 fixable\nChrome: 4 fixable (Chrome 159.0.8154.112 is out)")->assertExitCode(0);
 
-        $this->assertSent("❌ Shop security: 4 fixable\nChrome: 4 fixable (Chrome 159.0.8154.112 is out)");
+        $this->assertSent("❌ <b>4 fixable</b>\n\n<blockquote><b>Chrome:</b> 4 fixable</blockquote>");
         Sleep::assertSequence(array_fill(0, 4, Sleep::for(6)->seconds()));
     }
 
@@ -365,7 +361,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent('✅ Shop security: nothing found');
+        $this->assertSent('✅ <b>No high or critical vulnerabilities</b>');
     }
 
     public function test_a_chrome_candidate_with_the_same_version_only_waits(): void
@@ -373,9 +369,9 @@ final class ProgramsTest extends TestCase
         $this->fakeChrome('153.0.8010.47', '153.0.8010.47');
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("⚠️ 4 waiting\nChrome: 4 waiting (Chrome 159.0.8154.112 is out)")->assertExitCode(0);
 
-        $this->assertSent("⚠️ Shop security: 4 waiting\nChrome: 4 waiting (Chrome 159.0.8154.112 is out)");
+        $this->assertSent("⚠️ <b>4 waiting</b>\n\n<blockquote><b>Chrome:</b> 4 waiting</blockquote>");
     }
 
     public function test_chrome_is_incomplete_when_nvd_finds_nothing_for_an_old_version(): void
@@ -385,7 +381,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nChrome: Chrome check incomplete");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>Chrome:</b> Chrome check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [Chrome] is incomplete: NVD does not know Chrome.');
     }
 
@@ -400,7 +396,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("⚠️ Shop security: 3 waiting\nChrome: 3 waiting");
+        $this->assertSent("⚠️ <b>3 waiting</b>\n\n<blockquote><b>Chrome:</b> 3 waiting</blockquote>");
     }
 
     /**
@@ -419,7 +415,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ Shop security: scan incomplete\nApp: PHP check incomplete\nRedis: Redis check incomplete\nChrome: Chrome check incomplete\nMySQL: MySQL check incomplete");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>App:</b> PHP check incomplete\n<b>Redis:</b> Redis check incomplete\n<b>Chrome:</b> Chrome check incomplete\n<b>MySQL:</b> MySQL check incomplete</blockquote>");
         $this->assertSame([
             'The Trivy scan of [App] is incomplete: php.net gave an unexpected answer.',
             'The Trivy scan of [Redis] is incomplete: endoflife.date gave an unexpected answer.',
@@ -433,6 +429,7 @@ final class ProgramsTest extends TestCase
     public function test_only_versions_leave_the_app(): void
     {
         config()->set('app.key', 'base64:app-secret');
+        config()->set('app.name', 'Shop');
         $this->fakeEveryProgram();
         $this->fakeSources();
 

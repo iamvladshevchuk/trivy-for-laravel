@@ -40,7 +40,6 @@ abstract class TestCase extends Orchestra
         Process::preventStrayProcesses();
         Sleep::fake();
 
-        config()->set('trivy-for-laravel.name', 'Shop security');
         config()->set('trivy-for-laravel.cache_dir', '/var/cache/trivy');
         config()->set('trivy-for-laravel.telegram', ['token' => self::TOKEN, 'chat_id' => '-100200300', 'topic_id' => null]);
         config()->set('trivy-for-laravel.targets', [self::APP]);

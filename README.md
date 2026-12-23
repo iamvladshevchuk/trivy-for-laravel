@@ -3,19 +3,18 @@
 `php artisan trivy:report` scans your app's container, the images it runs with and its host for high and critical
 vulnerabilities with [Trivy](https://trivy.dev), and sends one brief Telegram message:
 
-```
-❌ Shop security: 170 fixable, 48 waiting
-MySQL: 163 fixable, 39 waiting
-Redis: 7 fixable, 9 waiting
-Host: scan failed
-```
+❌ **170 fixable, 48 waiting**
+
+> **MySQL:** 163 fixable, 39 waiting<br>
+> **Redis:** 7 fixable, 9 waiting<br>
+> **Host:** scan failed
 
 | | Meaning |
 |---|---|
 | ❌ | You can fix something now: update a package, or move to the candidate image. |
 | ❔ | Nothing to fix was found, but a scan or a check is incomplete, so this is not a clean result. |
 | ⚠️ | There are vulnerabilities, but no fix you can apply yet. |
-| ✅ | Nothing found. |
+| ✅ | No high or critical vulnerabilities. |
 
 The first state that applies wins. In a `rootfs` target a finding is fixable when a fixed version exists, unless it is
 inside a compiled Go or Rust binary. In an `image` target it is fixable when the candidate image has fewer of it.
@@ -38,7 +37,7 @@ Google Chrome packages of their vendors. List them as [programs](#programs) to c
 ```
 
 ```sh
-composer require iamvladshevchuk/trivy-for-laravel:^0.2
+composer require iamvladshevchuk/trivy-for-laravel:^0.3
 php artisan vendor:publish --tag=trivy-for-laravel-config
 ```
 
@@ -64,7 +63,6 @@ often keeps `HOME=/root`, and then every image scan fails. Set it for that proce
 ## Configure
 
 ```dotenv
-TRIVY_REPORT_NAME="Shop security"
 TRIVY_REPORT_CACHE_DIR=/var/cache/trivy
 TRIVY_REPORT_TELEGRAM_TOKEN=
 TRIVY_REPORT_TELEGRAM_CHAT_ID=
@@ -102,8 +100,10 @@ in the topic, and open `https://api.telegram.org/bot<token>/getUpdates`. `messag
 ],
 ```
 
+The output of the command also names the release to move to. The Telegram message leaves that out:
+
 ```
-❌ Shop security: 2 fixable, 133 waiting
+❌ 2 fixable, 133 waiting
 App: 1 fixable, 124 waiting (PHP 8.5.14 is out)
 Redis: 1 fixable, 9 waiting (Redis 8.10.5 is out)
 ```

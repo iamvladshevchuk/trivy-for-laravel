@@ -30,8 +30,6 @@ declare(strict_types=1);
 */
 
 return [
-    'name' => env('TRIVY_REPORT_NAME', env('APP_NAME', 'Laravel').' security'),
-
     'binary' => env('TRIVY_REPORT_BINARY', '/usr/local/bin/trivy'),
 
     'cache_dir' => env('TRIVY_REPORT_CACHE_DIR', storage_path('app/trivy')),

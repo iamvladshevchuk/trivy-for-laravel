@@ -63,11 +63,11 @@ final class ReportCommand extends Command implements Isolatable
             $outcomes[] = $outcome;
         }
 
-        $report = new Report($settings->name, $outcomes);
-        $this->line($report->message());
+        $report = new Report($outcomes);
+        $this->line($report->console());
 
         try {
-            (new Telegram($http, $settings->token, $settings->chatId, $settings->topicId))->send($report->message());
+            (new Telegram($http, $settings->token, $settings->chatId, $settings->topicId))->send($report->html());
         } catch (MessageNotSent $exception) {
             return $this->failWith($exception, $exceptions);
         }

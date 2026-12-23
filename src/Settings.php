@@ -14,7 +14,6 @@ final readonly class Settings
      * @param  non-empty-list<Target>  $targets
      */
     private function __construct(
-        public string $name,
         public string $binary,
         public string $cacheDirectory,
         public int $timeout,
@@ -31,7 +30,6 @@ final readonly class Settings
         $telegram = $settings->section('telegram');
 
         return new self(
-            $settings->text('name'),
             $settings->text('binary'),
             $settings->text('cache_dir'),
             $settings->number('timeout'),
