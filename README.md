@@ -29,7 +29,8 @@ The first state that applies wins.
   `linux-headers-*` and `linux-tools-*` packages of another release than `uname -r`. A container sees the release of its
   host. After a kernel update the running kernel still counts until you reboot. When the image package of the running kernel
   is not found, as in a container or with a custom kernel, every kernel counts. Packages without a release in their name,
-  such as `linux-tools-common` and `linux-libc-dev`, always count.
+  such as `linux-tools-common` and `linux-libc-dev`, always count. The output of the command says how many vulnerabilities
+  this leaves out, such as `12 only in kernels that are not running`. The message does not.
 
 **What is ruled out.** A vulnerability is left out only with proof, and the message says how many were:
 `Host: 325 waiting (314 ruled out)`. The output of the command also gives the split, such as
@@ -42,8 +43,18 @@ The first state that applies wins.
   package has the vulnerability too, or when `uname` does not match the installed kernel package.
 - **By exception**: you listed it under [exceptions](#exceptions).
 
-When the tracker is down, slow or gives an unexpected answer, the vulnerabilities still count, and the output of the command
-says how many lookups are missing. The message does not say it, and the command does not fail.
+Without proof a vulnerability still counts, and the line of the target ends with the reason. The icon and the exit code stay
+the same:
+
+- `fix check incomplete`: the tracker was down, slow or gave an unexpected answer, or a vulnerability of the kernel could not
+  be looked up, because a kernel package of another version has it too. That is normal between a kernel update and the reboot,
+  when `linux-tools-common` is already newer. It is also shown when other packages leave nothing to look up. The output of the
+  command says how many are missing. A vulnerability that the tracker does not have is no failure.
+- `running kernel not recognised`: the system has `linux-image-*` packages, but none is of the running kernel, or on Ubuntu
+  24.04 its version does not match `uname`. An ordinary container has no such package and does not show this.
+
+A message that would be longer than the 4,096 characters of Telegram leaves out the last targets and ends with
+`… and 3 more`. The first line still counts every target.
 
 A scan is incomplete when Trivy fails or times out, when it finds no system packages (no packages at all for
 `'pkg_types' => ['library']`), or when the operating system is past its end of life. Its findings are not counted. When only
@@ -203,9 +214,10 @@ with an empty cache. NVD allows 5 requests in 30 seconds without a key, so there
 sources are slow, a run can take several minutes more.
 
 The first run on an Ubuntu 24.04 host with 638 open kernel vulnerabilities also took 91 seconds for the CVE tracker: one file
-of about 110 KB for each, four at a time, 69 MB in total. The lookups stop after about 2 minutes, or after 4 failures, and the
-next run goes on with the rest. A fix is remembered for 30 days. Any other answer is asked again after 60 hours or a kernel
-update.
+of about 110 KB for each, four at a time, 69 MB in total. The lookups stop after about 2 minutes, or when three groups of four
+fail in a row, with a pause of 5 and then 10 seconds between them. The next run goes on with the rest, and leaves those that
+failed to the end. A fix is remembered for 5 to 7 days, not equally long for each vulnerability, so that they are not all asked again
+on the same run. Any other answer is asked again after 60 hours or a kernel update.
 
 Run it by hand at any time with `php artisan trivy:report`. While a run is going, a second one with the same hostname and
 cache store stops at once and exits with 1.
@@ -236,8 +248,9 @@ For a folder, use `trivy rootfs`, drop `--image-src` and end with the path. Add 
 ## Security
 
 Trivy runs without your app's environment: it gets only `PATH`, `HOME`, `TMPDIR` and the proxy variables. It ignores any
-`trivy.yaml` and `.trivyignore`, so neither can hide a finding. Only your `exceptions` and the
-Ubuntu CVE tracker can, and the message always shows how many.
+`trivy.yaml` and `.trivyignore`, so neither can hide a finding. Only three things leave out a finding: your `exceptions` and
+the Ubuntu CVE tracker, and the message always shows how many, and the rule that installed kernels which are not running do
+not count, for which only the output of the command shows how many.
 
 The bot token never appears in the output or in exceptions. It is part of the Telegram URL, so the message is sent with a
 separate HTTP client that fires no Laravel events: Telescope and Sentry breadcrumbs do not see it. A tool that hooks into

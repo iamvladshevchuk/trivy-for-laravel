@@ -18,8 +18,11 @@ final readonly class RunningKernel
 
     public function has(Finding $finding): bool
     {
-        return $finding->type === 'ubuntu'
-            && $finding->version === $this->version
-            && in_array($finding->package, $this->packages, true);
+        return $finding->version === $this->version && $this->isBuiltWith($finding);
+    }
+
+    public function isBuiltWith(Finding $finding): bool
+    {
+        return $finding->type === 'ubuntu' && in_array($finding->package, $this->packages, true);
     }
 }

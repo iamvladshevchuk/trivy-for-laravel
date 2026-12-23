@@ -13,7 +13,7 @@ final readonly class Outcome
     /**
      * @param  list<string>  $notes
      * @param  list<ScanIncomplete>  $failures
-     * @param  list<string>  $incomplete  What failed, in the words of the message
+     * @param  list<string>  $incomplete  What failed or could not be checked, in the words of the message
      * @param  list<string>  $warnings  For the console only
      */
     public function __construct(

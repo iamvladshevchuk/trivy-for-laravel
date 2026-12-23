@@ -330,6 +330,49 @@ final class ReportCommandTest extends TestCase
         $this->assertSent('✅ <b>No high or critical vulnerabilities</b>');
     }
 
+    /**
+     * @return array<string, array{string, int}>
+     */
+    public static function longNames(): array
+    {
+        return [
+            'special characters' => ['Target <&"\'>', 150],
+            'emoji' => [str_repeat('🐘', 40), 60],
+            'one name that is too long' => [str_repeat('x', 5000), 1],
+        ];
+    }
+
+    #[DataProvider('longNames')]
+    public function test_a_long_message_leaves_out_whole_targets_and_still_counts_them(string $name, int $targets): void
+    {
+        $this->fakeTelegram();
+        $this->fakeTrivy(['/' => $this->fixture('app-waiting')]);
+        config()->set('trivy-for-laravel.targets', array_map(static fn (int $number): array => ['type' => 'rootfs', 'name' => "{$name} {$number}", 'path' => '/'], range(1, $targets)));
+
+        $this->artisan('trivy:report')->assertExitCode(0);
+
+        $text = $this->sentMessages()[0]['text'];
+        $this->assertLessThanOrEqual(4096, strlen(mb_convert_encoding($text, 'UTF-16LE')) / 2);
+        $this->assertSame(1, preg_match('~^⚠️ <b>(\d+) waiting</b>\n\n<blockquote>((?:<b>[^<>]+:</b> \d+ waiting\n)*)… and (\d+) more</blockquote>$~Du', $text, $parts));
+        $shown = substr_count($parts[2], "\n");
+        $this->assertSame($targets, $shown + (int) $parts[3]);
+        $this->assertSame(0, (int) $parts[1] % $targets);
+        $this->assertGreaterThan($targets === 1 ? -1 : 20, $shown);
+        $this->assertStringNotContainsString('&amp;amp;', $text);
+    }
+
+    public function test_a_message_that_fits_names_every_target(): void
+    {
+        $this->fakeTelegram();
+        $this->fakeTrivy(['/' => $this->fixture('app-waiting')]);
+        config()->set('trivy-for-laravel.targets', array_map(static fn (int $number): array => ['type' => 'rootfs', 'name' => "Target {$number}", 'path' => '/'], range(1, 50)));
+
+        $this->artisan('trivy:report')->assertExitCode(0);
+
+        $this->assertSame(50, substr_count($this->sentMessages()[0]['text'], '<b>Target '));
+        $this->assertStringNotContainsString('more', $this->sentMessages()[0]['text']);
+    }
+
     public function test_a_refused_message_fails_without_the_token(): void
     {
         $this->http->fake(['*' => Http::response(['ok' => false, 'description' => 'Unauthorized: '.self::TOKEN], 401)]);

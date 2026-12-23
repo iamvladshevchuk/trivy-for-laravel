@@ -13,6 +13,7 @@ final readonly class Answer
         public string $installed,
         public int $time,
         public bool $exists = true,
+        public bool $failed = false,
     ) {}
 
     public static function fromArray(mixed $row): ?self
@@ -21,9 +22,10 @@ final readonly class Answer
         $installed = data_get($row, 'installed');
         $time = data_get($row, 'time');
         $exists = data_get($row, 'exists');
+        $failed = data_get($row, 'failed');
 
-        return is_string($fix) && is_string($installed) && is_int($time) && is_bool($exists)
-            ? new self($fix, $installed, $time, $exists)
+        return is_string($fix) && is_string($installed) && is_int($time) && is_bool($exists) && is_bool($failed)
+            ? new self($fix, $installed, $time, $exists, $failed)
             : null;
     }
 

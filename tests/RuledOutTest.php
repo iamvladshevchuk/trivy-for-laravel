@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use TrivyForLaravel\Exceptions\InvalidConfiguration;
 use TrivyForLaravel\Kernel;
@@ -137,7 +139,7 @@ final class RuledOutTest extends TestCase
      * @param  callable(): mixed  $answer
      */
     #[DataProvider('failedLookups')]
-    public function test_a_failed_lookup_keeps_the_finding_and_is_told_in_the_console(callable $answer): void
+    public function test_a_failed_lookup_keeps_the_finding_and_is_told(callable $answer): void
     {
         $this->fakeTelegram();
         $this->http->fake(['git.launchpad.net/*' => $answer()]);
@@ -145,23 +147,72 @@ final class RuledOutTest extends TestCase
 
         $this->artisan('trivy:report')
             ->expectsOutput('App: 1 of 1 lookups in the Ubuntu CVE tracker failed or were not made, so those vulnerabilities still count.')
-            ->expectsOutput("⚠️ 1 waiting\nApp: 1 waiting")
+            ->expectsOutput("⚠️ 1 waiting\nApp: 1 waiting, fix check incomplete")
             ->assertExitCode(0);
 
-        $this->assertSent("⚠️ <b>1 waiting</b>\n\n<blockquote><b>App:</b> 1 waiting</blockquote>");
-        $this->assertFileDoesNotExist("{$this->directory}/trivy-for-laravel/ubuntu-cve-tracker.json");
+        $this->assertSent("⚠️ <b>1 waiting</b>\n\n<blockquote><b>App:</b> 1 waiting, fix check incomplete</blockquote>");
         Exceptions::assertNothingReported();
     }
 
     public function test_a_dead_tracker_is_asked_only_a_few_times(): void
     {
         $this->fakeTelegram();
-        $this->http->fake(['git.launchpad.net/*' => Http::failedConnection()]);
+        $this->http->fake(['git.launchpad.net/*' => Http::response('', 503)]);
         $this->fakeTrivy(['/' => json_encode($this->host($this->many(40)))]);
 
         $this->artisan('trivy:report')->expectsOutputToContain('40 of 40 lookups')->assertExitCode(0);
 
-        $this->assertLessThanOrEqual(4, $this->lookups()->count());
+        $this->assertSame(12, $this->lookups()->count());
+        Sleep::assertSequence([Sleep::for(5)->seconds(), Sleep::for(10)->seconds()]);
+    }
+
+    public function test_a_brief_network_problem_does_not_end_the_lookups(): void
+    {
+        $asked = 0;
+        $this->fakeTelegram();
+        $this->http->fake(['git.launchpad.net/*' => static function (Request $request) use (&$asked): mixed {
+            $asked++;
+
+            return $asked <= 8 || ($asked > 12 && $asked <= 20) ? Http::response('', 503) : Http::response(self::file(basename($request->url()), self::FIXED));
+        }]);
+        $this->fakeTrivy(['/' => json_encode($this->host($this->many(40)))]);
+
+        $this->artisan('trivy:report')->expectsOutputToContain('16 of 40 lookups')->expectsOutputToContain('16 waiting (24 ruled out)')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutputToContain('40 ruled out')->assertExitCode(0);
+
+        $this->assertSame(56, $this->lookups()->count());
+    }
+
+    public function test_files_that_always_fail_do_not_hold_back_the_others(): void
+    {
+        $this->fakeTelegram();
+        $this->http->fake(['git.launchpad.net/*' => static function (Request $request): mixed {
+            $id = basename($request->url());
+
+            return (int) substr($id, -4) <= 5020 ? Http::response('', 500) : Http::response(self::file($id, self::FIXED));
+        }]);
+        $this->fakeTrivy(['/' => json_encode($this->host($this->many(100)))]);
+        $waiting = [];
+
+        for ($day = 0; $day < 12; $day++) {
+            $this->assertSame(0, Artisan::call('trivy:report'));
+            $waiting[] = Str::match('/^⚠️ (\d+) waiting/u', Str::afterLast(Artisan::output(), ".\n"));
+            $this->travel(1)->days();
+        }
+
+        $this->assertSame(['100', ...array_fill(0, 11, '20')], $waiting);
+    }
+
+    public function test_the_time_for_the_lookups_ends_during_a_pause_too(): void
+    {
+        $this->fakeTelegram();
+        Sleep::whenFakingSleep(fn (): mixed => $this->travel(130)->seconds());
+        $this->http->fake(['git.launchpad.net/*' => Http::response('', 503)]);
+        $this->fakeTrivy(['/' => json_encode($this->host($this->many(40)))]);
+
+        $this->artisan('trivy:report')->assertExitCode(0);
+
+        $this->assertSame(4, $this->lookups()->count());
     }
 
     public function test_a_slow_tracker_is_left_and_the_next_run_goes_on(): void
@@ -204,13 +255,32 @@ final class RuledOutTest extends TestCase
         $scan = $this->host(['CVE-2026-100026', 'CVE-2026-138814']);
         $lookups = [];
 
-        foreach ([0, 24, 48, 24 * 28] as $hours) {
+        foreach ([0, 24, 48, 24, 24 * 4] as $hours) {
             $this->travel($hours)->hours();
             $this->assertReport("⚠️ 1 waiting (1 ruled out)\nApp: 1 waiting (1 ruled out: 1 already fixed)", $scan);
             $lookups[] = $this->lookups()->count();
         }
 
-        $this->assertSame([2, 2, 3, 5], $lookups);
+        $this->assertSame([2, 2, 3, 3, 5], $lookups);
+    }
+
+    public function test_the_answers_of_one_run_do_not_expire_together(): void
+    {
+        $this->fakeTelegram();
+        $this->http->fake(['git.launchpad.net/*' => static fn (Request $request): mixed => Http::response(self::file(basename($request->url()), self::FIXED))]);
+        $this->fakeTrivy(['/' => json_encode($this->host($this->many(90)))]);
+        $lookups = [];
+
+        for ($day = 0; $day <= 7; $day++) {
+            $before = $this->lookups()->count();
+            $this->artisan('trivy:report')->expectsOutputToContain('90 ruled out')->assertExitCode(0);
+            $lookups[] = $this->lookups()->count() - $before;
+            $this->travel(1)->days();
+        }
+
+        $this->assertSame([90, 0, 0, 0, 0], array_slice($lookups, 0, 5));
+        $this->assertSame(90, array_sum(array_slice($lookups, 5)));
+        $this->assertLessThan(60, max(array_slice($lookups, 5)));
     }
 
     public function test_an_open_answer_is_asked_again_after_a_kernel_update(): void
@@ -233,7 +303,7 @@ final class RuledOutTest extends TestCase
             'no JSON' => ['{"CVE-2026-100026 noble_linux": {'],
             'no list' => ['7'],
             'wrong row' => ['{"CVE-2026-100026 noble_linux": {"fix": 1, "installed": null}}'],
-            'from the future' => ['{"CVE-2026-100026 noble_linux": {"fix": "6.8.0-1.1", "installed": "6.8.0-163.163", "time": 99999999999, "exists": true}}'],
+            'from the future' => ['{"CVE-2026-100026 noble_linux": {"fix": "6.8.0-1.1", "installed": "6.8.0-163.163", "time": 99999999999, "exists": true, "failed": false}}'],
         ];
     }
 
@@ -259,7 +329,7 @@ final class RuledOutTest extends TestCase
     }
 
     /**
-     * @return array<string, array{callable(array<string, mixed>): array<string, mixed>}>
+     * @return array<string, array{callable(array<string, mixed>): array<string, mixed>, 1?: string}>
      */
     public static function findingsThatAreNotLookedUp(): array
     {
@@ -269,14 +339,14 @@ final class RuledOutTest extends TestCase
 
         return [
             'another package' => [$finding(['package' => 'qemu-guest-agent'])],
-            'an older shared package' => [$finding(['version' => '6.8.0-155.155'])],
-            'a newer shared package' => [$finding(['version' => '6.8.0-170.170'])],
-            'an ID that is no CVE' => [$finding(['id' => 'CVE-2026-1/../../x'])],
-            'an ID with a line break' => [$finding(['id' => "CVE-2026-100026\n"])],
+            'an older shared package' => [$finding(['version' => '6.8.0-155.155']), ', fix check incomplete'],
+            'a newer shared package' => [$finding(['version' => '6.8.0-170.170']), ', fix check incomplete'],
+            'an ID that is no CVE' => [$finding(['id' => 'CVE-2026-1/../../x']), ', fix check incomplete'],
+            'an ID with a line break' => [$finding(['id' => "CVE-2026-100026\n"]), ', fix check incomplete'],
             'another Ubuntu release' => [static fn (array $result): array => [...$result, 'target' => '/ (ubuntu 22.04)']],
             'another distribution' => [static fn (array $result): array => [...$result, 'target' => '/ (debian 13.1)', 'type' => 'debian']],
             'an unknown system' => [static fn (array $result): array => [...$result, 'target' => '/']],
-            'no source package' => [static fn (array $result): array => [...$result, 'programs' => array_map(static fn (array $row): array => array_diff_key($row, ['source' => 0]), array_filter($result['programs']))]],
+            'no source package' => [static fn (array $result): array => [...$result, 'programs' => array_map(static fn (array $row): array => array_diff_key($row, ['source' => 0]), array_filter($result['programs']))], ', running kernel not recognised'],
         ];
     }
 
@@ -284,11 +354,11 @@ final class RuledOutTest extends TestCase
      * @param  callable(array<string, mixed>): array<string, mixed>  $change
      */
     #[DataProvider('findingsThatAreNotLookedUp')]
-    public function test_only_the_running_kernel_of_ubuntu_is_looked_up(callable $change): void
+    public function test_only_the_running_kernel_of_ubuntu_is_looked_up(callable $change, string $suffix = ''): void
     {
         $this->fakeTracker([]);
 
-        $this->assertReport("⚠️ 1 waiting\nApp: 1 waiting", [$change($this->host(['CVE-2026-100026'])[0])]);
+        $this->assertReport("⚠️ 1 waiting\nApp: 1 waiting{$suffix}", [$change($this->host(['CVE-2026-100026'])[0])]);
 
         $this->assertSame(0, $this->lookups()->count());
     }
@@ -310,7 +380,51 @@ final class RuledOutTest extends TestCase
         $scan[0]['vulnerabilities'][] = ['id' => 'CVE-2026-100026', 'package' => 'bpftool', 'version' => '7.4.0', 'fixed' => false];
         $this->fakeTracker(['CVE-2026-100026' => self::FIXED]);
 
-        $this->assertReport("⚠️ 1 waiting\nApp: 1 waiting", $scan);
+        $this->assertReport("⚠️ 1 waiting\nApp: 1 waiting, fix check incomplete", $scan);
+    }
+
+    public function test_one_vulnerability_that_another_package_has_does_not_make_the_check_incomplete(): void
+    {
+        $scan = $this->host(['CVE-2026-100026', 'CVE-2026-138814']);
+        $scan[0]['vulnerabilities'][] = ['id' => 'CVE-2026-100026', 'package' => 'intel-microcode', 'version' => '3.1', 'fixed' => false];
+        $this->fakeTracker(['CVE-2026-138814' => self::FIXED]);
+
+        $this->assertReport("⚠️ 1 waiting (1 ruled out)\nApp: 1 waiting (1 ruled out: 1 already fixed)", $scan);
+    }
+
+    public function test_a_newer_shared_package_before_the_reboot_is_told(): void
+    {
+        $this->runningKernel('6.8.0-155-generic', '#155-Ubuntu SMP PREEMPT_DYNAMIC');
+        $this->fakeTelegram();
+        $this->fakeTrivy(['/' => json_encode($this->host(['CVE-2026-100026', 'CVE-2026-138814']))]);
+
+        $this->artisan('trivy:report')
+            ->expectsOutput('App: 2 not looked up in the Ubuntu CVE tracker, because a package of another version or source has them too, so they still count.')
+            ->assertExitCode(0);
+
+        $this->assertSent("⚠️ <b>2 waiting</b>\n\n<blockquote><b>App:</b> 2 waiting, fix check incomplete</blockquote>");
+        $this->assertSame(0, $this->lookups()->count());
+    }
+
+    public function test_the_rest_is_looked_up_when_a_newer_shared_package_has_only_some(): void
+    {
+        $scan = $this->host(['CVE-2026-100026']);
+        $scan[0]['vulnerabilities'][] = ['id' => 'CVE-2026-5001', 'package' => 'linux-modules-6.8.0-155-generic', 'version' => '6.8.0-155.155', 'fixed' => false];
+        $this->runningKernel('6.8.0-155-generic', '#155-Ubuntu SMP PREEMPT_DYNAMIC');
+        $this->fakeTracker(['CVE-2026-5001' => 'released (6.8.0-155.155)']);
+
+        $this->assertReport("⚠️ 1 waiting (1 ruled out)\nApp: 1 waiting (1 ruled out: 1 already fixed), fix check incomplete", $scan);
+    }
+
+    public function test_a_container_without_a_kernel_image_stays_quiet(): void
+    {
+        $this->runningKernel('7.0.0-48-generic', '#48-Ubuntu SMP');
+        $scan = $this->host(['CVE-2026-3886']);
+        $scan[0]['programs'] = [null, ['package' => 'linux-libc-dev', 'source' => 'linux', 'version' => '6.8.0-163.163']];
+        $scan[0]['vulnerabilities'][] = ['id' => 'CVE-2026-100026', 'package' => 'linux-libc-dev', 'version' => '6.8.0-163.163', 'fixed' => false];
+        $this->fakeTracker([]);
+
+        $this->assertReport("⚠️ 2 waiting\nApp: 2 waiting", $scan);
     }
 
     /**
@@ -332,8 +446,9 @@ final class RuledOutTest extends TestCase
         $this->runningKernel($release, $build);
         $this->fakeTracker([]);
 
-        $this->assertReport("⚠️ 1 waiting\nApp: 1 waiting", $this->host(['CVE-2026-100026']));
+        $this->assertReport("⚠️ 1 waiting\nApp: 1 waiting, running kernel not recognised", $this->host(['CVE-2026-100026']));
 
+        $this->assertSent("⚠️ <b>1 waiting</b>\n\n<blockquote><b>App:</b> 1 waiting, running kernel not recognised</blockquote>");
         $this->assertSame(0, $this->lookups()->count());
     }
 

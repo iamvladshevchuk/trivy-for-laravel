@@ -42,7 +42,6 @@ final readonly class Report
 
     public function html(): string
     {
-        $headline = "{$this->icon()} <b>".e($this->headline()).'</b>';
         $lines = [];
 
         foreach ($this->outcomes as $outcome) {
@@ -53,7 +52,28 @@ final readonly class Report
             }
         }
 
+        $message = $this->message($lines);
+
+        for ($kept = count($lines) - 1; $kept >= 0 && $this->length($message) > Telegram::MOST_CHARACTERS; $kept--) {
+            $message = $this->message([...array_slice($lines, 0, $kept), '… and '.(count($lines) - $kept).' more']);
+        }
+
+        return $message;
+    }
+
+    /**
+     * @param  list<string>  $lines
+     */
+    private function message(array $lines): string
+    {
+        $headline = "{$this->icon()} <b>".e($this->headline()).'</b>';
+
         return $lines === [] ? $headline : "{$headline}\n\n<blockquote>".implode("\n", $lines).'</blockquote>';
+    }
+
+    private function length(string $html): int
+    {
+        return intdiv(strlen(mb_convert_encoding($html, 'UTF-16LE', 'UTF-8')), 2);
     }
 
     private function icon(): string
@@ -88,7 +108,10 @@ final readonly class Report
         $ruledOut = $outcome->ruledOut() > 0 ? "{$outcome->ruledOut()} ruled out{$split}" : '';
 
         return implode(', ', array_filter([
-            ($counts === '' || $ruledOut === '' ? $counts.$ruledOut : "{$counts} ({$ruledOut})").($notes === [] ? '' : ' ('.implode(', ', $notes).')'),
+            implode(' ', array_filter([
+                $counts === '' || $ruledOut === '' ? $counts.$ruledOut : "{$counts} ({$ruledOut})",
+                $notes === [] ? '' : '('.implode(', ', $notes).')',
+            ])),
             ...array_unique($outcome->incomplete),
         ]));
     }

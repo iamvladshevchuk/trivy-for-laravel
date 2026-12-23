@@ -13,6 +13,8 @@ use TrivyForLaravel\Exceptions\MessageNotSent;
 
 final readonly class Telegram
 {
+    public const int MOST_CHARACTERS = 4096;
+
     private const int LONGEST_WAIT_SECONDS = 60;
 
     public function __construct(

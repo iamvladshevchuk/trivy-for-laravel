@@ -78,6 +78,15 @@ final readonly class RootfsTarget extends Target
             ], $this->path, $this->packageTypes === [] || in_array('os', $this->packageTypes, true));
             $findings = $kernel->relevant($scan);
             $running = $kernel->installed($scan);
+            $notRunning = count(self::vulnerabilities($scan->findings)) - count(self::vulnerabilities($findings));
+
+            if ($notRunning > 0) {
+                $notes[] = "{$notRunning} only in kernels that are not running";
+            }
+
+            if ($kernel->isUnrecognised($scan)) {
+                $incomplete[] = 'running kernel not recognised';
+            }
         } catch (ScanIncomplete $exception) {
             $failures[] = $exception;
             $incomplete[] = 'scan failed';
@@ -93,7 +102,7 @@ final readonly class RootfsTarget extends Target
         }
 
         $applying = $this->withoutExceptions($findings);
-        $verdict = $running === null ? new Verdict : $tracker->check($running, $this->onlyIn($running, $applying));
+        $verdict = $running === null ? new Verdict : $this->ruleOut($running, $tracker, $applying);
         $left = array_filter($applying, static fn (Finding $finding): bool => ! in_array($finding->vulnerability, $verdict->fixed, true));
         $fixable = count(self::vulnerabilities(array_filter(
             $left,
@@ -106,7 +115,7 @@ final readonly class RootfsTarget extends Target
             count(self::vulnerabilities($left)) - $fixable,
             $notes,
             $failures,
-            $incomplete,
+            $verdict->complete ? $incomplete : [...$incomplete, 'fix check incomplete'],
             count($verdict->fixed),
             count(self::vulnerabilities($findings)) - count(self::vulnerabilities($applying)),
             $verdict->warnings,
@@ -115,13 +124,23 @@ final readonly class RootfsTarget extends Target
 
     /**
      * @param  list<Finding>  $findings
-     * @return array<string>
      */
-    private function onlyIn(RunningKernel $kernel, array $findings): array
+    private function ruleOut(RunningKernel $kernel, Tracker $tracker, array $findings): Verdict
     {
-        return array_diff(self::vulnerabilities($findings), self::vulnerabilities(array_filter(
-            $findings,
-            static fn (Finding $finding): bool => $finding->fixed || ! $kernel->has($finding),
-        )));
+        if (! Tracker::covers($kernel->system)) {
+            return new Verdict;
+        }
+
+        $having = static fn (callable $condition): array => self::vulnerabilities(array_filter($findings, $condition));
+        $unfixed = array_diff($having($kernel->isBuiltWith(...)), $having(static fn (Finding $finding): bool => $finding->fixed));
+        $provable = array_diff($unfixed, $having(static fn (Finding $finding): bool => ! $kernel->has($finding)));
+        $expected = $provable === [] ? $unfixed : array_diff($unfixed, $having(static fn (Finding $finding): bool => ! $kernel->isBuiltWith($finding)));
+        $skipped = count(array_diff($expected, $provable));
+        $verdict = $tracker->check($kernel, $provable);
+
+        return $skipped === 0 ? $verdict : new Verdict($verdict->fixed, [
+            ...$verdict->warnings,
+            "{$skipped} not looked up in the Ubuntu CVE tracker, because a package of another version or source has them too, so they still count",
+        ], false);
     }
 }

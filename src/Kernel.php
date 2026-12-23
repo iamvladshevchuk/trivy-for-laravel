@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TrivyForLaravel;
 
+use TrivyForLaravel\Ubuntu\Tracker;
+
 final readonly class Kernel
 {
     private const string PACKAGE = '/^linux-(?:image(?:-unsigned)?|modules(?:-extra)?|headers|tools)-(\d+\.\d+\.\d+\S*?)(?:-common(?:-rt)?)?$/D';
@@ -27,16 +29,24 @@ final readonly class Kernel
 
     public function installed(Scan $scan): ?RunningKernel
     {
-        $source = $scan->kernelSources["linux-modules-{$this->running}"] ?? '';
+        $modules = "linux-modules-{$this->running}";
+        $source = $scan->kernelSources[$modules] ?? '';
 
         if ($source === ''
             || ! $this->isInstalled($scan)
             || preg_match('/^(\d+\.\d+\.\d+-\d+)-[a-z]/', $this->running, $release) !== 1
-            || preg_match('/^#(\d[\d.~]*)-Ubuntu /', $this->build, $upload) !== 1) {
+            || preg_match('/^#(\d[\d.~]*)-Ubuntu /', $this->build, $upload) !== 1
+            || ($scan->packages[$modules] ?? '') !== "{$release[1]}.{$upload[1]}") {
             return null;
         }
 
-        return new RunningKernel($scan->system, $source, "{$release[1]}.{$upload[1]}", array_keys($scan->kernelSources, $source, true));
+        return new RunningKernel($scan->system, $source, $scan->packages[$modules], array_keys($scan->kernelSources, $source, true));
+    }
+
+    public function isUnrecognised(Scan $scan): bool
+    {
+        return preg_grep('/^linux-image-/', array_keys($scan->packages)) !== []
+            && (Tracker::covers($scan->system) ? $this->installed($scan) === null : ! $this->isInstalled($scan));
     }
 
     private function isInstalled(Scan $scan): bool

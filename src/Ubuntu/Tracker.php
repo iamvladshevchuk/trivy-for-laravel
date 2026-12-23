@@ -9,6 +9,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Sleep;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Throwable;
@@ -28,15 +29,24 @@ final readonly class Tracker
 
     private const int AT_ONCE = 4;
 
-    private const int MOST_FAILURES = 4;
+    private const int MOST_FAILED_BATCHES = 3;
+
+    private const int PAUSE_SECONDS = 5;
 
     private const int MOST_BYTES = 2_000_000;
 
-    private const int FIXED_HOURS = 30 * 24;
+    private const int FIXED_HOURS = 7 * 24;
+
+    private const int SPREAD_HOURS = 3 * 24;
 
     private const int OPEN_HOURS = 60;
 
     public function __construct(private Factory $http, private string $directory) {}
+
+    public static function covers(string $system): bool
+    {
+        return isset(self::RELEASES[$system]);
+    }
 
     /**
      * @param  array<string>  $vulnerabilities
@@ -44,24 +54,32 @@ final readonly class Tracker
     public function check(RunningKernel $kernel, array $vulnerabilities): Verdict
     {
         $release = self::RELEASES[$kernel->system] ?? null;
+
+        if ($release === null || $vulnerabilities === []) {
+            return new Verdict;
+        }
+
         $installed = Version::read($kernel->version);
         $vulnerabilities = array_values(array_unique(array_filter(
             $vulnerabilities,
             static fn (string $id): bool => preg_match('/^CVE-\d{4}-\d{4,19}$/D', $id) === 1,
         )));
 
-        if ($release === null || $installed === null || $vulnerabilities === [] || preg_match('/^linux(?:-[a-z0-9.+-]+)?$/D', $kernel->source) !== 1) {
-            return new Verdict;
+        if ($installed === null || $vulnerabilities === [] || preg_match('/^linux(?:-[a-z0-9.+-]+)?$/D', $kernel->source) !== 1) {
+            return new Verdict([], ['the vulnerabilities of the running kernel cannot be looked up in the Ubuntu CVE tracker, so they still count'], false);
         }
 
         $key = "{$release}_{$kernel->source}";
         $answers = $this->remembered();
         $due = array_values(array_filter(
             $vulnerabilities,
-            fn (string $id): bool => ! $this->isFresh($answers["{$id} {$key}"] ?? null, $installed, $kernel->version),
+            fn (string $id): bool => ! $this->isFresh("{$id} {$key}", $answers["{$id} {$key}"] ?? null, $installed, $kernel->version),
         ));
-        $found = $this->lookUp($due, $key, $kernel->version);
-        $answers = [...$answers, ...$found];
+        $order = static fn (string $id): array => [$answers["{$id} {$key}"]->failed ?? false, $answers["{$id} {$key}"]->time ?? 0];
+        usort($due, static fn (string $one, string $other): int => $order($one) <=> $order($other));
+        $asked = $this->lookUp($due, $key, $kernel->version);
+        $found = array_filter($asked, static fn (Answer $answer): bool => ! $answer->failed);
+        $answers = [...$answers, ...$asked];
         $current = array_diff($vulnerabilities, array_filter($due, static fn (string $id): bool => ! isset($found["{$id} {$key}"])));
         $fixed = array_filter($current, fn (string $id): bool => $this->isFixed($answers["{$id} {$key}"], $installed));
         $missing = array_filter($current, static fn (string $id): bool => ! $answers["{$id} {$key}"]->exists);
@@ -70,8 +88,8 @@ final readonly class Tracker
         return new Verdict(array_values($fixed), array_values(array_filter([
             $failed > 0 ? "{$failed} of ".count($due).' lookups in the Ubuntu CVE tracker failed or were not made, so those vulnerabilities still count' : '',
             $missing !== [] ? count($missing).' not found in the Ubuntu CVE tracker, so they still count' : '',
-            $found !== [] && ! $this->remember($answers) ? 'the answers of the Ubuntu CVE tracker could not be saved in the cache directory' : '',
-        ])));
+            $asked !== [] && ! $this->remember($answers) ? 'the answers of the Ubuntu CVE tracker could not be saved in the cache directory' : '',
+        ])), $failed === 0);
     }
 
     private function isFixed(Answer $answer, Version $installed): bool
@@ -79,14 +97,14 @@ final readonly class Tracker
         return Version::read($answer->fix)?->isAtMost($installed) === true;
     }
 
-    private function isFresh(?Answer $answer, Version $installed, string $version): bool
+    private function isFresh(string $name, ?Answer $answer, Version $installed, string $version): bool
     {
-        if ($answer === null) {
+        if ($answer === null || $answer->failed) {
             return false;
         }
 
         return $this->isFixed($answer, $installed)
-            ? $answer->isYoungerThan(self::FIXED_HOURS)
+            ? $answer->isYoungerThan(self::FIXED_HOURS - crc32("{$name} {$answer->time}") % self::SPREAD_HOURS)
             : $answer->installed === $version && $answer->isYoungerThan(self::OPEN_HOURS);
     }
 
@@ -99,23 +117,31 @@ final readonly class Tracker
         $deadline = Carbon::now()->addSeconds(self::MOST_SECONDS);
         $connections = Utils::chooseHandler();
         $answers = [];
-        $failures = 0;
+        $failedBatches = 0;
 
         foreach (array_chunk($vulnerabilities, self::AT_ONCE) as $ids) {
-            if ($failures >= self::MOST_FAILURES || Carbon::now()->greaterThanOrEqualTo($deadline)) {
+            if ($failedBatches > 0) {
+                Sleep::for($failedBatches * self::PAUSE_SECONDS)->seconds();
+            }
+
+            if (Carbon::now()->greaterThanOrEqualTo($deadline)) {
                 break;
             }
 
             $responses = $this->download($ids, $connections);
+            $failed = 0;
 
             foreach ($ids as $id) {
                 $answer = $this->read($responses[$id] ?? null, $id, $key, $installed);
 
-                if ($answer === null) {
-                    $failures++;
-                } else {
-                    $answers["{$id} {$key}"] = $answer;
-                }
+                $failed += $answer === null ? 1 : 0;
+                $answers["{$id} {$key}"] = $answer ?? new Answer('', $installed, Carbon::now()->getTimestamp(), failed: true);
+            }
+
+            $failedBatches = $failed === count($ids) ? $failedBatches + 1 : 0;
+
+            if ($failedBatches === self::MOST_FAILED_BATCHES) {
+                break;
             }
         }
 

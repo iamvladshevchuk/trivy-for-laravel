@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TrivyForLaravel\Tests;
 
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use TrivyForLaravel\Kernel;
@@ -35,7 +36,7 @@ final class CountingTest extends TestCase
 
     public function test_an_old_kernel_that_is_not_running_does_not_count(): void
     {
-        $this->assertHost('⚠️ 1 waiting', '6.8.0-163-generic', $this->host(fixed: [self::OLD], without: [self::NEW, self::SHARED]));
+        $this->assertHost('⚠️ 1 waiting', '6.8.0-163-generic', $this->host(fixed: [self::OLD], without: [self::NEW, self::SHARED]), ' (3 only in kernels that are not running)');
     }
 
     public function test_a_fix_for_an_old_kernel_does_not_make_the_running_one_fixable(): void
@@ -50,7 +51,7 @@ final class CountingTest extends TestCase
 
     public function test_a_newer_kernel_that_is_not_running_does_not_count(): void
     {
-        $this->assertHost('⚠️ 1 waiting', '6.8.0-155-generic', $this->host(without: [self::OLD, self::SHARED]));
+        $this->assertHost('⚠️ 1 waiting', '6.8.0-155-generic', $this->host(without: [self::OLD, self::SHARED]), ' (3 only in kernels that are not running)');
     }
 
     public function test_a_shared_kernel_package_counts_for_any_kernel(): void
@@ -74,7 +75,7 @@ final class CountingTest extends TestCase
     #[DataProvider('unknownKernels')]
     public function test_every_kernel_counts_when_the_running_one_is_not_installed(string $running): void
     {
-        $this->assertHost('❌ 3 fixable, 1 waiting', $running, $this->host(fixed: [self::OLD]));
+        $this->assertHost('❌ 3 fixable, 1 waiting', $running, $this->host(fixed: [self::OLD]), ', running kernel not recognised');
     }
 
     /**
@@ -115,7 +116,7 @@ final class CountingTest extends TestCase
         $scan = $this->scan([['CVE-2026-100026', $package, false]]);
         $scan[0]['programs'][] = ['package' => "linux-image-{$running}", 'version' => '1'];
 
-        $this->assertHost($counts ? '⚠️ 1 waiting' : '✅ No high or critical vulnerabilities', $running, $scan);
+        $this->assertHost($counts ? '⚠️ 1 waiting' : '✅ No high or critical vulnerabilities', $running, $scan, $counts ? '' : '(1 only in kernels that are not running)');
     }
 
     public function test_a_vulnerability_is_fixable_when_one_of_its_packages_is(): void
@@ -147,12 +148,13 @@ final class CountingTest extends TestCase
     /**
      * @param  list<array<string, mixed>>  $scan
      */
-    private function assertHost(string $line, string $running, array $scan): void
+    private function assertHost(string $line, string $running, array $scan, string $suffix = ''): void
     {
-        $this->app->instance(Kernel::class, new Kernel($running));
+        $this->http->fake(['git.launchpad.net/*' => Http::response('', 404)]);
+        $this->app->instance(Kernel::class, new Kernel($running, '#'.Str::between($running, '-', '-').'-Ubuntu SMP'));
         $this->fakeTrivy(['/' => json_encode($scan)]);
 
-        $this->artisan('trivy:report')->expectsOutput(str_starts_with($line, '✅') ? $line : "{$line}\nApp: ".Str::after($line, ' '))->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("{$line}\nApp: ".(str_starts_with($line, '✅') ? '' : Str::after($line, ' ')).$suffix)->assertExitCode(0);
     }
 
     /**
