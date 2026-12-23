@@ -27,10 +27,11 @@ final readonly class Report
 
     public function console(): string
     {
-        $lines = ["{$this->icon()} {$this->headline()}"];
+        $total = $this->ruledOut > 0 ? " ({$this->ruledOut} ruled out)" : '';
+        $lines = ["{$this->icon()} {$this->headline()}{$total}"];
 
         foreach ($this->outcomes as $outcome) {
-            $line = $this->line($outcome, $this->split($outcome), $outcome->notes);
+            $line = $this->line($outcome, $this->ruledOut($outcome), $outcome->notes);
 
             if ($line !== '') {
                 $lines[] = "{$outcome->name}: {$line}";
@@ -89,23 +90,21 @@ final readonly class Report
     private function headline(): string
     {
         $counts = $this->counts($this->fixable, $this->waiting);
-        $ruledOut = $this->ruledOut > 0 ? " ({$this->ruledOut} ruled out)" : '';
 
         return match (true) {
             $this->fixable > 0 => $counts,
             ! $this->complete => implode(', ', array_filter(['scan incomplete', $counts])),
             $this->waiting > 0 => $counts,
             default => 'No high or critical vulnerabilities',
-        }.$ruledOut;
+        };
     }
 
     /**
      * @param  list<string>  $notes
      */
-    private function line(Outcome $outcome, string $split = '', array $notes = []): string
+    private function line(Outcome $outcome, string $ruledOut = '', array $notes = []): string
     {
         $counts = $this->counts($outcome->fixable, $outcome->waiting);
-        $ruledOut = $outcome->ruledOut() > 0 ? "{$outcome->ruledOut()} ruled out{$split}" : '';
 
         return implode(', ', array_filter([
             implode(' ', array_filter([
@@ -116,12 +115,14 @@ final readonly class Report
         ]));
     }
 
-    private function split(Outcome $outcome): string
+    private function ruledOut(Outcome $outcome): string
     {
-        return ': '.implode(', ', array_filter([
+        $reasons = implode(', ', array_filter([
             $outcome->alreadyFixed > 0 ? "{$outcome->alreadyFixed} already fixed" : '',
             $outcome->excepted > 0 ? "{$outcome->excepted} by exception" : '',
         ]));
+
+        return $reasons === '' ? '' : "{$outcome->ruledOut()} ruled out: {$reasons}";
     }
 
     private function counts(int $fixable, int $waiting): string

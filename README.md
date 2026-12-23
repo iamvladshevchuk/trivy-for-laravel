@@ -32,9 +32,10 @@ The first state that applies wins.
   such as `linux-tools-common` and `linux-libc-dev`, always count. The output of the command says how many vulnerabilities
   this leaves out, such as `12 only in kernels that are not running`. The message does not.
 
-**What is ruled out.** A vulnerability is left out only with proof, and the message says how many were:
-`Host: 325 waiting (314 ruled out)`. The output of the command also gives the split, such as
-`314 ruled out: 313 already fixed, 1 by exception`.
+**What is ruled out.** A vulnerability is left out only with proof. The output of the command says how many were, and why,
+in the line of the target, and its first line gives the total:
+`Host: 325 waiting (314 ruled out: 313 already fixed, 1 by exception)`. The Telegram message shows neither: it says
+`Host: 325 waiting`, and it can be ✅ when every vulnerability was ruled out.
 
 - **Already fixed**: the running kernel of an Ubuntu 24.04 `rootfs` target has the fix, but the data that Trivy reads does not
   say so yet. The [Ubuntu CVE tracker](https://git.launchpad.net/ubuntu-cve-tracker) must give the status `pending` or
@@ -219,6 +220,9 @@ fail in a row, with a pause of 5 and then 10 seconds between them. The next run 
 failed to the end. A fix is remembered for 5 to 7 days, not equally long for each vulnerability, so that they are not all asked again
 on the same run. Any other answer is asked again after 60 hours or a kernel update.
 
+Laravel throws away the output of a scheduled command. To keep it, with the number of vulnerabilities that were ruled out,
+add `->appendOutputTo(storage_path('logs/trivy-report.log'))`.
+
 Run it by hand at any time with `php artisan trivy:report`. While a run is going, a second one with the same hostname and
 cache store stops at once and exits with 1.
 
@@ -248,9 +252,9 @@ For a folder, use `trivy rootfs`, drop `--image-src` and end with the path. Add 
 ## Security
 
 Trivy runs without your app's environment: it gets only `PATH`, `HOME`, `TMPDIR` and the proxy variables. It ignores any
-`trivy.yaml` and `.trivyignore`, so neither can hide a finding. Only three things leave out a finding: your `exceptions` and
-the Ubuntu CVE tracker, and the message always shows how many, and the rule that installed kernels which are not running do
-not count, for which only the output of the command shows how many.
+`trivy.yaml` and `.trivyignore`, so neither can hide a finding. Only three things leave out a finding: your `exceptions`, the
+Ubuntu CVE tracker and the rule that installed kernels which are not running do not count. The Telegram message does not
+show how many they left out. Only the output of the command does.
 
 The bot token never appears in the output or in exceptions. It is part of the Telegram URL, so the message is sent with a
 separate HTTP client that fires no Laravel events: Telescope and Sentry breadcrumbs do not see it. A tool that hooks into

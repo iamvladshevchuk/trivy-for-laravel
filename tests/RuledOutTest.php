@@ -48,11 +48,11 @@ final class RuledOutTest extends TestCase
 
         $this->assertReport("⚠️ 2 waiting (2 ruled out)\nApp: 2 waiting (2 ruled out: 2 already fixed)", $this->host());
 
-        $this->assertSent("⚠️ <b>2 waiting (2 ruled out)</b>\n\n<blockquote><b>App:</b> 2 waiting (2 ruled out)</blockquote>");
+        $this->assertSent("⚠️ <b>2 waiting</b>\n\n<blockquote><b>App:</b> 2 waiting</blockquote>");
         $this->assertSame(['trivy-for-laravel'], $this->lookups()->map(static fn (Request $request): string => $request->header('User-Agent')[0])->unique()->all());
     }
 
-    public function test_nothing_left_still_shows_what_was_ruled_out(): void
+    public function test_only_the_output_shows_what_was_ruled_out_when_nothing_is_left(): void
     {
         $this->fakeTracker(array_fill_keys(['CVE-2026-100026', 'CVE-2026-138814', 'CVE-2026-138816'], self::FIXED));
 
@@ -62,18 +62,20 @@ final class RuledOutTest extends TestCase
             [self::QEMU],
         );
 
-        $this->assertSent("✅ <b>No high or critical vulnerabilities (4 ruled out)</b>\n\n<blockquote><b>App:</b> 4 ruled out</blockquote>");
+        $this->assertSent('✅ <b>No high or critical vulnerabilities</b>');
     }
 
-    public function test_an_incomplete_verdict_still_shows_what_was_ruled_out(): void
+    public function test_only_the_output_shows_what_was_ruled_out_when_a_scan_is_incomplete(): void
     {
         $this->fakeTracker(array_fill_keys(['CVE-2026-100026', 'CVE-2026-138814', 'CVE-2026-138816'], self::FIXED));
         $this->fakeTrivy(['/' => json_encode($this->host()), 'redis:pinned' => Process::result(exitCode: 1)]);
         config()->set('trivy-for-laravel.targets.0.exceptions', [self::QEMU]);
 
-        $this->artisan('trivy:report')->assertExitCode(1);
+        $this->artisan('trivy:report')
+            ->expectsOutput("❔ scan incomplete (4 ruled out)\nApp: 4 ruled out: 3 already fixed, 1 by exception\nRedis: scan failed")
+            ->assertExitCode(1);
 
-        $this->assertSent("❔ <b>scan incomplete (4 ruled out)</b>\n\n<blockquote><b>App:</b> 4 ruled out\n<b>Redis:</b> scan failed</blockquote>");
+        $this->assertSent("❔ <b>scan incomplete</b>\n\n<blockquote><b>Redis:</b> scan failed</blockquote>");
     }
 
     /**
@@ -420,6 +422,8 @@ final class RuledOutTest extends TestCase
         $this->fakeTracker(['CVE-2026-5001' => 'released (6.8.0-155.155)']);
 
         $this->assertReport("⚠️ 1 waiting (1 ruled out)\nApp: 1 waiting (1 ruled out: 1 already fixed), fix check incomplete", $scan);
+
+        $this->assertSent("⚠️ <b>1 waiting</b>\n\n<blockquote><b>App:</b> 1 waiting, fix check incomplete</blockquote>");
     }
 
     public function test_a_container_without_a_kernel_image_stays_quiet(): void

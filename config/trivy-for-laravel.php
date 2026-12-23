@@ -29,7 +29,8 @@ declare(strict_types=1);
 |
 | "exceptions" is optional for every target. It lists vulnerabilities that do
 | not apply. The ID and the package must both match, and the reason is
-| required. The message shows how many were ruled out:
+| required. The output of the command shows how many were ruled out, the
+| Telegram message does not:
 |
 |     'exceptions' => [
 |         ['id' => 'CVE-2026-3886', 'package' => 'qemu-guest-agent',
