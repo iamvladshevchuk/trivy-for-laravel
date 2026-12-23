@@ -56,9 +56,9 @@ final class ProgramsTest extends TestCase
         $this->fakePhp(scan: $this->fixture('app-waiting'));
         $this->fakeSources();
 
-        $this->artisan('trivy:report')->expectsOutput("❌ 1 fixable, 7 waiting\nApp: 1 fixable, 7 waiting (PHP ".self::NEXT_PHP.' is out)')->assertExitCode(0);
+        $this->artisan('trivy:report')->expectsOutput("❌ 1 fixable, 6 waiting\nApp: 1 fixable, 6 waiting (PHP ".self::NEXT_PHP.' is out)')->assertExitCode(0);
 
-        $this->assertSent("❌ <b>1 fixable, 7 waiting</b>\n\n<blockquote><b>App:</b> 1 fixable, 7 waiting</blockquote>");
+        $this->assertSent("❌ <b>1 fixable, 6 waiting</b>\n\n<blockquote><b>App:</b> 1 fixable, 6 waiting</blockquote>");
     }
 
     public function test_a_newer_php_release_without_security_fixes_is_no_finding(): void
@@ -91,6 +91,14 @@ final class ProgramsTest extends TestCase
         $this->assertSent("❌ <b>1 fixable, 1 waiting</b>\n\n<blockquote><b>App:</b> 1 fixable, 1 waiting</blockquote>");
     }
 
+    public function test_a_vulnerability_of_php_and_a_system_package_counts_once(): void
+    {
+        $this->fakePhp(scan: $this->systemPackage('CVE-2026-115560'), newest: PHP_VERSION, known: ['CVE-2026-115560' => true, 'CVE-2026-127960' => false]);
+        $this->fakeSources();
+
+        $this->artisan('trivy:report')->expectsOutput("❌ 1 fixable, 1 waiting\nApp: 1 fixable, 1 waiting")->assertExitCode(0);
+    }
+
     public function test_php_is_incomplete_when_trivy_finds_nothing_for_an_old_version(): void
     {
         $this->fakePhp(newest: PHP_VERSION, canaries: []);
@@ -120,7 +128,7 @@ final class ProgramsTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ <b>scan incomplete, 7 waiting</b>\n\n<blockquote><b>App:</b> 7 waiting, PHP check incomplete</blockquote>");
+        $this->assertSent("❔ <b>scan incomplete, 6 waiting</b>\n\n<blockquote><b>App:</b> 6 waiting, PHP check incomplete</blockquote>");
         $this->assertIncomplete('The Trivy scan of [App] is incomplete: php.net answered 502.');
         Sleep::assertSequence([Sleep::for(30)->seconds()]);
     }
@@ -198,6 +206,35 @@ final class ProgramsTest extends TestCase
         $this->artisan('trivy:report')->assertExitCode(0);
 
         $this->assertSent("❌ <b>1 fixable, 1 waiting</b>\n\n<blockquote><b>Redis:</b> 1 fixable, 1 waiting</blockquote>");
+    }
+
+    /**
+     * @return array<string, array{string, array<string, bool>, string, int}>
+     */
+    public static function redisCandidates(): array
+    {
+        return [
+            'gone from both' => ['8.12.2', [], "❌ 1 fixable\nRedis: 1 fixable", 0],
+            'still in Redis' => ['8.12.2', ['CVE-2026-25243' => true], "⚠️ 1 waiting\nRedis: 1 waiting", 0],
+            'Redis not checked' => ['', [], "❔ scan incomplete, 1 waiting\nRedis: 1 waiting, Redis check incomplete", 1],
+        ];
+    }
+
+    /**
+     * @param  array<string, bool>  $known
+     */
+    #[DataProvider('redisCandidates')]
+    public function test_a_vulnerability_of_redis_and_a_system_package_counts_once(string $candidate, array $known, string $message, int $exitCode): void
+    {
+        $this->fakeTrivy(
+            ['redis:pinned' => $this->systemPackage('CVE-2026-25243'), 'redis:candidate' => $this->fixture('clean')],
+            [...self::CANARIES, 'redis@8.10.5' => ['CVE-2026-25243' => true], 'redis@8.12.2' => $known],
+            ['redis:pinned' => '8.10.5', 'redis:candidate' => $candidate],
+        );
+        config()->set('trivy-for-laravel.targets.0.programs', ['redis']);
+        $this->fakeSources();
+
+        $this->artisan('trivy:report')->expectsOutput($message)->assertExitCode($exitCode);
     }
 
     public function test_a_security_release_without_the_urgency_word_counts(): void
@@ -619,6 +656,14 @@ final class ProgramsTest extends TestCase
             'chrome:candidate' => $this->image('google-chrome-stable', $candidate),
         ]);
         config()->set('trivy-for-laravel.targets.0.programs', ['chrome']);
+    }
+
+    private function systemPackage(string $vulnerability): string
+    {
+        $results = json_decode($this->fixture('clean'), true);
+        $results[0]['vulnerabilities'] = [['id' => $vulnerability, 'package' => 'libssl3', 'fixed' => false]];
+
+        return (string) json_encode($results);
     }
 
     private function image(string $package, string $version): string

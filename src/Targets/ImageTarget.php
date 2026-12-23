@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace TrivyForLaravel\Targets;
 
 use TrivyForLaravel\Exceptions\ScanIncomplete;
-use TrivyForLaravel\Finding;
+use TrivyForLaravel\Kernel;
 use TrivyForLaravel\Outcome;
 use TrivyForLaravel\Programs\Check;
 use TrivyForLaravel\Programs\Program;
@@ -37,7 +37,7 @@ final readonly class ImageTarget extends Target
         );
     }
 
-    public function scan(Trivy $trivy, Programs $programs): Outcome
+    public function scan(Trivy $trivy, Programs $programs, Kernel $kernel): Outcome
     {
         $current = $trivy->scan($this->name, 'image', ['--image-src=remote'], $this->image);
         $checks = array_map(
@@ -46,21 +46,23 @@ final readonly class ImageTarget extends Target
         );
         $subject = "{$this->name} candidate";
         $candidate = null;
-        $total = count($current->findings);
-        $fixable = 0;
+        $found = $current->findings;
+        $releases = 0;
+        $fixedReleases = 0;
         $notes = [];
         $failures = [];
         $incomplete = [];
 
-        if ($total > 0 || array_filter($checks, static fn (Check $check): bool => $check->needsCandidate()) !== []) {
+        if ($found !== [] || array_filter($checks, static fn (Check $check): bool => $check->needsCandidate()) !== []) {
             try {
                 $candidate = $trivy->scan($subject, 'image', ['--image-src=remote'], $this->candidate);
-                $fixable = $this->gone($current->findings, $candidate->findings);
             } catch (ScanIncomplete $exception) {
                 $failures[] = $exception;
                 $incomplete[] = 'candidate check incomplete';
             }
         }
+
+        $left = $candidate->findings ?? $found;
 
         foreach ($checks as $check) {
             $other = null;
@@ -74,45 +76,25 @@ final readonly class ImageTarget extends Target
                 }
             }
 
-            $total += $check->count();
-            $fixable += $other?->known === null ? 0 : $this->gone($check->known ?? [], $other->known);
-            $fixable += $other?->release !== null && $check->release?->isFixedBy($other->release) === true ? 1 : 0;
+            $found = [...$found, ...$check->known ?? []];
+            $left = [...$left, ...$other->known ?? $check->known ?? []];
+            $releases += $check->release?->isBehind() === true ? 1 : 0;
+            $fixedReleases += $other?->release !== null && $check->release?->isFixedBy($other->release) === true ? 1 : 0;
             $notes = [...$notes, ...$check->notes()];
             $failures = [...$failures, ...$check->failures, ...$other->failures ?? []];
             $incomplete = [...$incomplete, ...$check->incomplete(), ...$other?->incomplete() ?? []];
         }
 
-        return new Outcome($this->name, $fixable, $total - $fixable, $notes, $failures, $incomplete);
-    }
+        $vulnerabilities = self::vulnerabilities($found);
+        $gone = count(array_diff($vulnerabilities, self::vulnerabilities($left)));
 
-    /**
-     * Counts are compared, not places: the OS result is named after the image, library paths contain versions, and one
-     * package can sit in several binaries.
-     *
-     * @param  list<Finding>  $current
-     * @param  list<Finding>  $candidate
-     */
-    private function gone(array $current, array $candidate): int
-    {
-        $left = $this->counts($candidate);
-        $gone = 0;
-
-        foreach ($this->counts($current) as $finding => $count) {
-            $gone += max(0, $count - ($left[$finding] ?? 0));
-        }
-
-        return $gone;
-    }
-
-    /**
-     * @param  list<Finding>  $findings
-     * @return array<string, int>
-     */
-    private function counts(array $findings): array
-    {
-        return array_count_values(array_map(
-            static fn (Finding $finding): string => "{$finding->vulnerability} {$finding->package}",
-            $findings,
-        ));
+        return new Outcome(
+            $this->name,
+            $gone + $fixedReleases,
+            count($vulnerabilities) - $gone + $releases - $fixedReleases,
+            $notes,
+            $failures,
+            $incomplete,
+        );
     }
 }

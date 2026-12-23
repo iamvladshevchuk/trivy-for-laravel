@@ -47,11 +47,12 @@ final class ReportCommand extends Command implements Isolatable
         $web = new Web($http);
         $trivy = new Trivy($process, $settings->binary, $settings->cacheDirectory, $settings->timeout);
         $programs = new Programs($trivy, new Nvd($web), new Releases($web));
+        $kernel = $this->laravel->make(Kernel::class);
         $outcomes = [];
 
         foreach ($settings->targets as $target) {
             try {
-                $outcome = $target->scan($trivy, $programs);
+                $outcome = $target->scan($trivy, $programs, $kernel);
             } catch (ScanIncomplete $exception) {
                 $outcome = new Outcome($target->name, failures: [$exception], incomplete: ['scan failed']);
             }

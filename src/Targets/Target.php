@@ -6,6 +6,8 @@ namespace TrivyForLaravel\Targets;
 
 use TrivyForLaravel\Exceptions\InvalidConfiguration;
 use TrivyForLaravel\Exceptions\ScanIncomplete;
+use TrivyForLaravel\Finding;
+use TrivyForLaravel\Kernel;
 use TrivyForLaravel\Outcome;
 use TrivyForLaravel\Programs\Program;
 use TrivyForLaravel\Programs\Programs;
@@ -22,7 +24,7 @@ abstract readonly class Target
     /**
      * @throws ScanIncomplete
      */
-    abstract public function scan(Trivy $trivy, Programs $programs): Outcome;
+    abstract public function scan(Trivy $trivy, Programs $programs, Kernel $kernel): Outcome;
 
     /**
      * @throws InvalidConfiguration
@@ -50,5 +52,14 @@ abstract readonly class Target
         }
 
         return $programs;
+    }
+
+    /**
+     * @param  array<Finding>  $findings
+     * @return array<string>
+     */
+    protected static function vulnerabilities(array $findings): array
+    {
+        return array_unique(array_column($findings, 'vulnerability'));
     }
 }

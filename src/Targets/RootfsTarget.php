@@ -6,6 +6,7 @@ namespace TrivyForLaravel\Targets;
 
 use TrivyForLaravel\Exceptions\ScanIncomplete;
 use TrivyForLaravel\Finding;
+use TrivyForLaravel\Kernel;
 use TrivyForLaravel\Outcome;
 use TrivyForLaravel\Programs\Program;
 use TrivyForLaravel\Programs\Programs;
@@ -53,7 +54,7 @@ final readonly class RootfsTarget extends Target
         );
     }
 
-    public function scan(Trivy $trivy, Programs $programs): Outcome
+    public function scan(Trivy $trivy, Programs $programs, Kernel $kernel): Outcome
     {
         $findings = [];
         $failures = [];
@@ -62,11 +63,11 @@ final readonly class RootfsTarget extends Target
         $releases = 0;
 
         try {
-            $findings = $trivy->scan($this->name, 'rootfs', [
+            $findings = $kernel->relevant($trivy->scan($this->name, 'rootfs', [
                 ...array_map(static fn (string $type): string => "--pkg-types={$type}", $this->packageTypes),
                 ...array_map(static fn (string $directory): string => "--skip-dirs={$directory}", $this->skippedDirectories),
                 ...array_map(static fn (string $file): string => "--skip-files={$file}", $this->skippedFiles),
-            ], $this->path, $this->packageTypes === [] || in_array('os', $this->packageTypes, true))->findings;
+            ], $this->path, $this->packageTypes === [] || in_array('os', $this->packageTypes, true)));
         } catch (ScanIncomplete $exception) {
             $failures[] = $exception;
             $incomplete[] = 'scan failed';
@@ -81,11 +82,11 @@ final readonly class RootfsTarget extends Target
             $releases += $check->release?->isBehind() === true ? 1 : 0;
         }
 
-        $fixable = count(array_filter(
+        $fixable = count(self::vulnerabilities(array_filter(
             $findings,
             static fn (Finding $finding): bool => $finding->fixed && ! in_array($finding->type, self::COMPILED_BINARIES, true),
-        ));
+        )));
 
-        return new Outcome($this->name, $fixable + $releases, count($findings) - $fixable, $notes, $failures, $incomplete);
+        return new Outcome($this->name, $fixable + $releases, count(self::vulnerabilities($findings)) - $fixable, $notes, $failures, $incomplete);
     }
 }

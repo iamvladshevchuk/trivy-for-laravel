@@ -16,8 +16,20 @@ vulnerabilities with [Trivy](https://trivy.dev), and sends one brief Telegram me
 | ⚠️ | There are vulnerabilities, but no fix you can apply yet. |
 | ✅ | No high or critical vulnerabilities. |
 
-The first state that applies wins. In a `rootfs` target a finding is fixable when a fixed version exists, unless it is
-inside a compiled Go or Rust binary. In an `image` target it is fixable when the candidate image has fewer of it.
+The first state that applies wins.
+
+**What is counted.** Each vulnerability counts once per target, by its id, however many packages, binaries or
+[programs](#programs) have it.
+
+- In a `rootfs` target it is fixable when at least one of its packages has a fixed version. A fix inside a compiled Go or
+  Rust binary does not count, because you cannot install it.
+- In an `image` target it is fixable when the candidate image does not have it at all. While one package or binary of the
+  candidate still has it, it waits.
+- In a `rootfs` target, installed kernels that are not running do not count: `linux-image-*`, `linux-modules-*`,
+  `linux-headers-*` and `linux-tools-*` packages of another release than `uname -r`. A container sees the release of its
+  host. After a kernel update the running kernel still counts until you reboot. When the image package of the running kernel
+  is not found, as in a container or with a custom kernel, every kernel counts. Packages without a release in their name,
+  such as `linux-tools-common` and `linux-libc-dev`, always count.
 
 A scan is incomplete when Trivy fails or times out, when it finds no system packages (no packages at all for
 `'pkg_types' => ['library']`), or when the operating system is past its end of life. Its findings are not counted. When only

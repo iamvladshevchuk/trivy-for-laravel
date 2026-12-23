@@ -49,7 +49,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("❌ <b>1 fixable, 7 waiting</b>\n\n<blockquote><b>App:</b> 1 fixable, 7 waiting</blockquote>");
+        $this->assertSent("❌ <b>1 fixable, 6 waiting</b>\n\n<blockquote><b>App:</b> 1 fixable, 6 waiting</blockquote>");
     }
 
     public function test_a_fix_inside_a_compiled_binary_only_waits(): void
@@ -59,7 +59,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("⚠️ <b>7 waiting</b>\n\n<blockquote><b>App:</b> 7 waiting</blockquote>");
+        $this->assertSent("⚠️ <b>6 waiting</b>\n\n<blockquote><b>App:</b> 6 waiting</blockquote>");
     }
 
     public function test_an_image_is_compared_with_its_candidate(): void
@@ -89,7 +89,7 @@ final class ReportCommandTest extends TestCase
         $this->assertSent("⚠️ <b>3 waiting</b>\n\n<blockquote><b>Redis:</b> 3 waiting</blockquote>");
     }
 
-    public function test_the_same_package_in_several_binaries_is_counted_per_binary(): void
+    public function test_a_vulnerability_waits_while_the_candidate_has_it_in_one_of_two_binaries(): void
     {
         $candidate = json_decode($this->fixture('chrome-candidate'), true);
         array_pop($candidate);
@@ -101,7 +101,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("❌ <b>13 fixable, 5 waiting</b>\n\n<blockquote><b>Chrome:</b> 13 fixable, 5 waiting</blockquote>");
+        $this->assertSent("❌ <b>4 fixable, 5 waiting</b>\n\n<blockquote><b>Chrome:</b> 4 fixable, 5 waiting</blockquote>");
     }
 
     public function test_a_fixable_finding_outranks_an_incomplete_scan(): void
@@ -128,7 +128,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(1);
 
-        $this->assertSent("❔ <b>scan incomplete, 7 waiting</b>\n\n<blockquote><b>App:</b> 7 waiting\n<b>Redis:</b> scan failed</blockquote>");
+        $this->assertSent("❔ <b>scan incomplete, 6 waiting</b>\n\n<blockquote><b>App:</b> 6 waiting\n<b>Redis:</b> scan failed</blockquote>");
     }
 
     /**
@@ -285,7 +285,7 @@ final class ReportCommandTest extends TestCase
 
         $this->artisan('trivy:report')->assertExitCode(0);
 
-        $this->assertSent("⚠️ <b>7 waiting</b>\n\n<blockquote><b>&lt;/b&gt;R&amp;D&#039;s &quot;&lt;app&gt;&quot; \u{FFFD}:</b> 7 waiting</blockquote>");
+        $this->assertSent("⚠️ <b>6 waiting</b>\n\n<blockquote><b>&lt;/b&gt;R&amp;D&#039;s &quot;&lt;app&gt;&quot; \u{FFFD}:</b> 6 waiting</blockquote>");
     }
 
     public function test_a_report_name_left_in_a_published_config_is_ignored(): void

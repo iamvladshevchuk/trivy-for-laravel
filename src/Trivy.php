@@ -18,14 +18,14 @@ final readonly class Trivy
 
     /**
      * Trivy's own JSON lists every file of every package, which is tens of megabytes for a host. This keeps the package
-     * counts, the versions of a few programs and the findings.
+     * counts, the versions of a few programs and kernels, and the findings.
      */
     public const string TEMPLATE = <<<'TEMPLATE'
         [{{ range $i, $result := . }}{{ if $i }},{{ end }}{
             "class": {{ toJson $result.Class }},
             "type": {{ toJson $result.Type }},
             "packages": {{ len $result.Packages }},
-            "programs": [null{{ range $result.Packages }}{{ if or (eq .Name "mysql-community-server-minimal") (eq .Name "mysql-community-server") (eq .Name "google-chrome-stable") }}, {"package": {{ toJson .Name }}, "version": {{ toJson .Version }}}{{ end }}{{ end }}],
+            "programs": [null{{ range $result.Packages }}{{ if or (eq .Name "mysql-community-server-minimal") (eq .Name "mysql-community-server") (eq .Name "google-chrome-stable") (hasPrefix "linux-image-" .Name) }}, {"package": {{ toJson .Name }}, "version": {{ toJson .Version }}}{{ end }}{{ end }}],
             "vulnerabilities": [{{ range $j, $found := $result.Vulnerabilities }}{{ if $j }},{{ end }}
                 {"id": {{ toJson $found.VulnerabilityID }}, "package": {{ toJson $found.PkgName }}, "version": {{ toJson $found.InstalledVersion }}, "fixed": {{ if $found.FixedVersion }}true{{ else }}false{{ end }}}
             {{- end }}]
