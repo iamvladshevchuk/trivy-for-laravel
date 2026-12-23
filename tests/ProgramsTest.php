@@ -503,7 +503,7 @@ final class ProgramsTest extends TestCase
         $plain = $command->isolationLockExpiresAt()->s;
         config()->set('trivy-for-laravel.targets.0.programs', ['php']);
 
-        $this->assertSame(2 * 960 + 120, $plain);
+        $this->assertSame(2 * 960 + 130 + 120, $plain);
         $this->assertGreaterThan($plain + 4 * 960, $command->isolationLockExpiresAt()->s);
     }
 

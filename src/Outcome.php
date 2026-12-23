@@ -14,6 +14,7 @@ final readonly class Outcome
      * @param  list<string>  $notes
      * @param  list<ScanIncomplete>  $failures
      * @param  list<string>  $incomplete  What failed, in the words of the message
+     * @param  list<string>  $warnings  For the console only
      */
     public function __construct(
         public string $name,
@@ -22,7 +23,15 @@ final readonly class Outcome
         public array $notes = [],
         public array $failures = [],
         public array $incomplete = [],
+        public int $alreadyFixed = 0,
+        public int $excepted = 0,
+        public array $warnings = [],
     ) {
         $this->complete = $failures === [];
+    }
+
+    public function ruledOut(): int
+    {
+        return $this->alreadyFixed + $this->excepted;
     }
 }

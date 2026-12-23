@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace TrivyForLaravel\Targets;
 
 use TrivyForLaravel\Exceptions\ScanIncomplete;
+use TrivyForLaravel\Exclusion;
 use TrivyForLaravel\Finding;
 use TrivyForLaravel\Kernel;
 use TrivyForLaravel\Outcome;
 use TrivyForLaravel\Programs\Program;
 use TrivyForLaravel\Programs\Programs;
+use TrivyForLaravel\RunningKernel;
 use TrivyForLaravel\Section;
 use TrivyForLaravel\Trivy;
+use TrivyForLaravel\Ubuntu\Tracker;
+use TrivyForLaravel\Ubuntu\Verdict;
 
 final readonly class RootfsTarget extends Target
 {
@@ -19,6 +23,7 @@ final readonly class RootfsTarget extends Target
 
     /**
      * @param  list<Program>  $programs
+     * @param  list<Exclusion>  $exclusions
      * @param  list<string>  $packageTypes
      * @param  list<string>  $skippedDirectories
      * @param  list<string>  $skippedFiles
@@ -26,17 +31,18 @@ final readonly class RootfsTarget extends Target
     private function __construct(
         string $name,
         array $programs,
+        array $exclusions,
         private string $path,
         private array $packageTypes,
         private array $skippedDirectories,
         private array $skippedFiles,
     ) {
-        parent::__construct($name, $programs);
+        parent::__construct($name, $programs, $exclusions);
     }
 
     public static function read(Section $settings): self
     {
-        $settings->allow(['type', 'name', 'path', 'pkg_types', 'skip_dirs', 'skip_files', 'programs']);
+        $settings->allow(['type', 'name', 'path', 'pkg_types', 'skip_dirs', 'skip_files', 'programs', 'exceptions']);
         $path = $settings->text('path', '~^/~', 'an absolute path');
         $packageTypes = $settings->texts('pkg_types');
 
@@ -47,6 +53,7 @@ final readonly class RootfsTarget extends Target
         return new self(
             $settings->text('name'),
             self::programs($settings, $path === '/' ? [Program::Php] : [], 'a list of "php", for the path "/" only'),
+            self::exclusions($settings),
             $path,
             $packageTypes,
             $settings->texts('skip_dirs'),
@@ -54,20 +61,23 @@ final readonly class RootfsTarget extends Target
         );
     }
 
-    public function scan(Trivy $trivy, Programs $programs, Kernel $kernel): Outcome
+    public function scan(Trivy $trivy, Programs $programs, Kernel $kernel, Tracker $tracker): Outcome
     {
         $findings = [];
+        $running = null;
         $failures = [];
         $incomplete = [];
         $notes = [];
         $releases = 0;
 
         try {
-            $findings = $kernel->relevant($trivy->scan($this->name, 'rootfs', [
+            $scan = $trivy->scan($this->name, 'rootfs', [
                 ...array_map(static fn (string $type): string => "--pkg-types={$type}", $this->packageTypes),
                 ...array_map(static fn (string $directory): string => "--skip-dirs={$directory}", $this->skippedDirectories),
                 ...array_map(static fn (string $file): string => "--skip-files={$file}", $this->skippedFiles),
-            ], $this->path, $this->packageTypes === [] || in_array('os', $this->packageTypes, true)));
+            ], $this->path, $this->packageTypes === [] || in_array('os', $this->packageTypes, true));
+            $findings = $kernel->relevant($scan);
+            $running = $kernel->installed($scan);
         } catch (ScanIncomplete $exception) {
             $failures[] = $exception;
             $incomplete[] = 'scan failed';
@@ -82,11 +92,36 @@ final readonly class RootfsTarget extends Target
             $releases += $check->release?->isBehind() === true ? 1 : 0;
         }
 
+        $applying = $this->withoutExceptions($findings);
+        $verdict = $running === null ? new Verdict : $tracker->check($running, $this->onlyIn($running, $applying));
+        $left = array_filter($applying, static fn (Finding $finding): bool => ! in_array($finding->vulnerability, $verdict->fixed, true));
         $fixable = count(self::vulnerabilities(array_filter(
-            $findings,
+            $left,
             static fn (Finding $finding): bool => $finding->fixed && ! in_array($finding->type, self::COMPILED_BINARIES, true),
         )));
 
-        return new Outcome($this->name, $fixable + $releases, count(self::vulnerabilities($findings)) - $fixable, $notes, $failures, $incomplete);
+        return new Outcome(
+            $this->name,
+            $fixable + $releases,
+            count(self::vulnerabilities($left)) - $fixable,
+            $notes,
+            $failures,
+            $incomplete,
+            count($verdict->fixed),
+            count(self::vulnerabilities($findings)) - count(self::vulnerabilities($applying)),
+            $verdict->warnings,
+        );
+    }
+
+    /**
+     * @param  list<Finding>  $findings
+     * @return array<string>
+     */
+    private function onlyIn(RunningKernel $kernel, array $findings): array
+    {
+        return array_diff(self::vulnerabilities($findings), self::vulnerabilities(array_filter(
+            $findings,
+            static fn (Finding $finding): bool => $finding->fixed || ! $kernel->has($finding),
+        )));
     }
 }

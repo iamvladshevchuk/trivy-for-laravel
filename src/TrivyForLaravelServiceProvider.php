@@ -19,7 +19,7 @@ final class TrivyForLaravelServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(self::CONFIG, 'trivy-for-laravel');
         $this->app->instance(ReportCommand::HTTP, new Factory);
-        $this->app->bind(Kernel::class, static fn (): Kernel => new Kernel(php_uname('r')));
+        $this->app->bind(Kernel::class, static fn (): Kernel => new Kernel(php_uname('r'), php_uname('v')));
     }
 
     public function boot(): void

@@ -10,6 +10,8 @@ final readonly class Report
 
     private int $waiting;
 
+    private int $ruledOut;
+
     public bool $complete;
 
     /**
@@ -19,6 +21,7 @@ final readonly class Report
     {
         $this->fixable = array_sum(array_column($outcomes, 'fixable'));
         $this->waiting = array_sum(array_column($outcomes, 'waiting'));
+        $this->ruledOut = array_sum(array_map(static fn (Outcome $outcome): int => $outcome->ruledOut(), $outcomes));
         $this->complete = ! in_array(false, array_column($outcomes, 'complete'), true);
     }
 
@@ -27,7 +30,7 @@ final readonly class Report
         $lines = ["{$this->icon()} {$this->headline()}"];
 
         foreach ($this->outcomes as $outcome) {
-            $line = $this->line($outcome, $outcome->notes);
+            $line = $this->line($outcome, $this->split($outcome), $outcome->notes);
 
             if ($line !== '') {
                 $lines[] = "{$outcome->name}: {$line}";
@@ -66,23 +69,35 @@ final readonly class Report
     private function headline(): string
     {
         $counts = $this->counts($this->fixable, $this->waiting);
+        $ruledOut = $this->ruledOut > 0 ? " ({$this->ruledOut} ruled out)" : '';
 
         return match (true) {
             $this->fixable > 0 => $counts,
             ! $this->complete => implode(', ', array_filter(['scan incomplete', $counts])),
             $this->waiting > 0 => $counts,
             default => 'No high or critical vulnerabilities',
-        };
+        }.$ruledOut;
     }
 
     /**
      * @param  list<string>  $notes
      */
-    private function line(Outcome $outcome, array $notes = []): string
+    private function line(Outcome $outcome, string $split = '', array $notes = []): string
     {
+        $counts = $this->counts($outcome->fixable, $outcome->waiting);
+        $ruledOut = $outcome->ruledOut() > 0 ? "{$outcome->ruledOut()} ruled out{$split}" : '';
+
         return implode(', ', array_filter([
-            $this->counts($outcome->fixable, $outcome->waiting).($notes === [] ? '' : ' ('.implode(', ', $notes).')'),
+            ($counts === '' || $ruledOut === '' ? $counts.$ruledOut : "{$counts} ({$ruledOut})").($notes === [] ? '' : ' ('.implode(', ', $notes).')'),
             ...array_unique($outcome->incomplete),
+        ]));
+    }
+
+    private function split(Outcome $outcome): string
+    {
+        return ': '.implode(', ', array_filter([
+            $outcome->alreadyFixed > 0 ? "{$outcome->alreadyFixed} already fixed" : '',
+            $outcome->excepted > 0 ? "{$outcome->excepted} by exception" : '',
         ]));
     }
 

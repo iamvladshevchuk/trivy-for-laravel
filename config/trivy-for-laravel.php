@@ -27,6 +27,15 @@ declare(strict_types=1);
 | itself: "php" for the path "/", and "redis", "mysql" and "chrome" for an
 | image.
 |
+| "exceptions" is optional for every target. It lists vulnerabilities that do
+| not apply. The ID and the package must both match, and the reason is
+| required. The message shows how many were ruled out:
+|
+|     'exceptions' => [
+|         ['id' => 'CVE-2026-3886', 'package' => 'qemu-guest-agent',
+|             'reason' => 'The guest agent does not contain virtio-gpu.'],
+|     ],
+|
 */
 
 return [

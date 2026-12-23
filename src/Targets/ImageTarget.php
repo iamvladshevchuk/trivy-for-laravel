@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TrivyForLaravel\Targets;
 
 use TrivyForLaravel\Exceptions\ScanIncomplete;
+use TrivyForLaravel\Exclusion;
 use TrivyForLaravel\Kernel;
 use TrivyForLaravel\Outcome;
 use TrivyForLaravel\Programs\Check;
@@ -12,6 +13,7 @@ use TrivyForLaravel\Programs\Program;
 use TrivyForLaravel\Programs\Programs;
 use TrivyForLaravel\Section;
 use TrivyForLaravel\Trivy;
+use TrivyForLaravel\Ubuntu\Tracker;
 
 final readonly class ImageTarget extends Target
 {
@@ -19,25 +21,27 @@ final readonly class ImageTarget extends Target
 
     /**
      * @param  list<Program>  $programs
+     * @param  list<Exclusion>  $exclusions
      */
-    private function __construct(string $name, array $programs, private string $image, private string $candidate)
+    private function __construct(string $name, array $programs, array $exclusions, private string $image, private string $candidate)
     {
-        parent::__construct($name, $programs);
+        parent::__construct($name, $programs, $exclusions);
     }
 
     public static function read(Section $settings): self
     {
-        $settings->allow(['type', 'name', 'image', 'candidate', 'programs']);
+        $settings->allow(['type', 'name', 'image', 'candidate', 'programs', 'exceptions']);
 
         return new self(
             $settings->text('name'),
             self::programs($settings, [Program::Redis, Program::Mysql, Program::Chrome], 'a list of "redis", "mysql" and "chrome"'),
+            self::exclusions($settings),
             $settings->text('image', self::REFERENCE, 'an image reference'),
             $settings->text('candidate', self::REFERENCE, 'an image reference'),
         );
     }
 
-    public function scan(Trivy $trivy, Programs $programs, Kernel $kernel): Outcome
+    public function scan(Trivy $trivy, Programs $programs, Kernel $kernel, Tracker $tracker): Outcome
     {
         $current = $trivy->scan($this->name, 'image', ['--image-src=remote'], $this->image);
         $checks = array_map(
@@ -53,7 +57,7 @@ final readonly class ImageTarget extends Target
         $failures = [];
         $incomplete = [];
 
-        if ($found !== [] || array_filter($checks, static fn (Check $check): bool => $check->needsCandidate()) !== []) {
+        if ($this->withoutExceptions($found) !== [] || array_filter($checks, static fn (Check $check): bool => $check->needsCandidate()) !== []) {
             try {
                 $candidate = $trivy->scan($subject, 'image', ['--image-src=remote'], $this->candidate);
             } catch (ScanIncomplete $exception) {
@@ -85,8 +89,8 @@ final readonly class ImageTarget extends Target
             $incomplete = [...$incomplete, ...$check->incomplete(), ...$other?->incomplete() ?? []];
         }
 
-        $vulnerabilities = self::vulnerabilities($found);
-        $gone = count(array_diff($vulnerabilities, self::vulnerabilities($left)));
+        $vulnerabilities = self::vulnerabilities($this->withoutExceptions($found));
+        $gone = count(array_diff($vulnerabilities, self::vulnerabilities($this->withoutExceptions($left))));
 
         return new Outcome(
             $this->name,
@@ -95,6 +99,7 @@ final readonly class ImageTarget extends Target
             $notes,
             $failures,
             $incomplete,
+            excepted: count(self::vulnerabilities($found)) - count($vulnerabilities),
         );
     }
 }

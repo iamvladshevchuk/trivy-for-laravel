@@ -31,6 +31,20 @@ The first state that applies wins.
   is not found, as in a container or with a custom kernel, every kernel counts. Packages without a release in their name,
   such as `linux-tools-common` and `linux-libc-dev`, always count.
 
+**What is ruled out.** A vulnerability is left out only with proof, and the message says how many were:
+`Host: 325 waiting (314 ruled out)`. The output of the command also gives the split, such as
+`314 ruled out: 313 already fixed, 1 by exception`.
+
+- **Already fixed**: the running kernel of an Ubuntu 24.04 `rootfs` target has the fix, but the data that Trivy reads does not
+  say so yet. The [Ubuntu CVE tracker](https://git.launchpad.net/ubuntu-cve-tracker) must give the status `pending` or
+  `released` for that release and kernel source package, with a version that is not newer than the installed one. Any other
+  status, such as `ignored`, `deferred`, `needed` or `not-affected`, changes nothing. Neither does the tracker when another
+  package has the vulnerability too, or when `uname` does not match the installed kernel package.
+- **By exception**: you listed it under [exceptions](#exceptions).
+
+When the tracker is down, slow or gives an unexpected answer, the vulnerabilities still count, and the output of the command
+says how many lookups are missing. The message does not say it, and the command does not fail.
+
 A scan is incomplete when Trivy fails or times out, when it finds no system packages (no packages at all for
 `'pkg_types' => ['library']`), or when the operating system is past its end of life. Its findings are not counted. When only
 the candidate image cannot be scanned, the findings of your image are kept as waiting, and the line ends with
@@ -103,6 +117,20 @@ optional. List the targets in `config/trivy-for-laravel.php`:
 in the topic, and open `https://api.telegram.org/bot<token>/getUpdates`. `message.chat.id` is the chat id, and
 `message.message_thread_id` is the topic id. Leave the topic id empty for a chat without topics.
 
+### Exceptions
+
+Any target takes a list of vulnerabilities that you checked and that do not apply:
+
+```php
+['type' => 'rootfs', 'name' => 'Host', 'path' => '/host', 'pkg_types' => ['os'], 'exceptions' => [
+    ['id' => 'CVE-2026-3886', 'package' => 'qemu-guest-agent', 'reason' => 'The bug is in virtio-gpu, which the guest agent does not contain.'],
+]],
+```
+
+All three keys are required, and the command stops with an error without a reason. The ID and the package must both be equal
+to what Trivy reports. When another package has the same vulnerability, it still counts. For an image, an exception applies to
+the candidate too. For a [program](#programs), the package is its name, such as `mysql`.
+
 ### Programs
 
 ```php
@@ -149,7 +177,7 @@ checks.
 
 **What is sent.** Only the program name and its version, or its release line, in `GET` requests to `www.php.net`,
 `api.github.com`, `endoflife.date`, `versionhistory.googleapis.com` and `services.nvd.nist.gov`. No key is used, and the user
-agent is `trivy-for-laravel`. As with any request, the source sees the address of your server.
+agent is `trivy-for-laravel`. For an Ubuntu 24.04 kernel, only the IDs of its vulnerabilities go to `git.launchpad.net`. As with any request, the source sees the address of your server.
 
 ## Run
 
@@ -174,6 +202,11 @@ store share the lock too, and only the first one is scanned:
 with an empty cache. NVD allows 5 requests in 30 seconds without a key, so there is a pause of 6 seconds before each one. When
 sources are slow, a run can take several minutes more.
 
+The first run on an Ubuntu 24.04 host with 638 open kernel vulnerabilities also took 91 seconds for the CVE tracker: one file
+of about 110 KB for each, four at a time, 69 MB in total. The lookups stop after about 2 minutes, or after 4 failures, and the
+next run goes on with the rest. A fix is remembered for 30 days. Any other answer is asked again after 60 hours or a kernel
+update.
+
 Run it by hand at any time with `php artisan trivy:report`. While a run is going, a second one with the same hostname and
 cache store stops at once and exits with 1.
 
@@ -191,17 +224,20 @@ For a folder, use `trivy rootfs`, drop `--image-src` and end with the path. Add 
 
 ## Needs
 
-- About 420 MB of memory for Trivy at the peak, and 3.4 GB of disk for the cache.
+- About 420 MB of memory for Trivy at the peak, and 3.4 GB of disk for the cache. The answers of the CVE tracker add less than 1 MB, in the folder
+  `trivy-for-laravel` of the cache directory.
 - No higher PHP `memory_limit`: Trivy returns only package counts and findings. For a host with 2,494 packages and 8,080
   findings that is 0.7 MB instead of 54 MB, and PHP peaks below 40 MB. With an old `chrome` it peaks at about 50 MB.
 - About 2 GB of temporary space (`TMPDIR`) on a cold run.
 - The cache on a disk volume, so that it survives a deploy and does not fill the memory.
-- Outgoing access to the image registries, to `api.telegram.org` and to the sources of your [programs](#programs).
+- Outgoing access to the image registries, to `api.telegram.org`, to `git.launchpad.net` for an Ubuntu 24.04 host, and to the sources of
+  your [programs](#programs).
 
 ## Security
 
 Trivy runs without your app's environment: it gets only `PATH`, `HOME`, `TMPDIR` and the proxy variables. It ignores any
-`trivy.yaml` and `.trivyignore`, so neither can hide a finding.
+`trivy.yaml` and `.trivyignore`, so neither can hide a finding. Only your `exceptions` and the
+Ubuntu CVE tracker can, and the message always shows how many.
 
 The bot token never appears in the output or in exceptions. It is part of the Telegram URL, so the message is sent with a
 separate HTTP client that fires no Laravel events: Telescope and Sentry breadcrumbs do not see it. A tool that hooks into
@@ -209,6 +245,8 @@ Guzzle or cURL itself still can.
 
 ## Not covered
 
+- Fixes that the CVE tracker knows for other Ubuntu releases, other distributions, or packages other than the running kernel.
+  Those vulnerabilities keep counting until Trivy's data has the fix.
 - Any other program without a package that Trivy knows: one that is compiled, or installed from a vendor's package. PECL
   extensions and Redis modules are examples.
 - PHP from a Linux distribution. Trivy already checks its package, and `php` would report fixes the distribution has

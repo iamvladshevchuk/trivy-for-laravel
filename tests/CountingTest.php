@@ -25,7 +25,7 @@ final class CountingTest extends TestCase
 
     public function test_the_provider_reads_the_running_kernel(): void
     {
-        $this->assertEquals(new Kernel(php_uname('r')), $this->app->make(Kernel::class));
+        $this->assertEquals(new Kernel(php_uname('r'), php_uname('v')), $this->app->make(Kernel::class));
     }
 
     public function test_a_kernel_vulnerability_counts_once(): void

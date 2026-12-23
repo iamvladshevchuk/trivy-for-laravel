@@ -32,13 +32,23 @@ final readonly class Section
      */
     public function sections(string $key): array
     {
+        $sections = $this->optionalSections($key);
+
+        return $sections === [] ? throw $this->invalid($key, 'a list with at least one entry') : $sections;
+    }
+
+    /**
+     * @return list<self>
+     */
+    public function optionalSections(string $key): array
+    {
         $sections = [];
 
         foreach ($this->list($key) as $index => $values) {
             $sections[] = self::at($this->key("{$key}.{$index}"), $values);
         }
 
-        return $sections === [] ? throw $this->invalid($key, 'a list with at least one entry') : $sections;
+        return $sections;
     }
 
     public function text(string $key, string $pattern = '/\S/', string $expected = 'a non-empty string'): string

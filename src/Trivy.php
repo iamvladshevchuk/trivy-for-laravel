@@ -24,8 +24,9 @@ final readonly class Trivy
         [{{ range $i, $result := . }}{{ if $i }},{{ end }}{
             "class": {{ toJson $result.Class }},
             "type": {{ toJson $result.Type }},
+            "target": {{ toJson $result.Target }},
             "packages": {{ len $result.Packages }},
-            "programs": [null{{ range $result.Packages }}{{ if or (eq .Name "mysql-community-server-minimal") (eq .Name "mysql-community-server") (eq .Name "google-chrome-stable") (hasPrefix "linux-image-" .Name) }}, {"package": {{ toJson .Name }}, "version": {{ toJson .Version }}}{{ end }}{{ end }}],
+            "programs": [null{{ range $result.Packages }}{{ if or (eq .Name "mysql-community-server-minimal") (eq .Name "mysql-community-server") (eq .Name "google-chrome-stable") (hasPrefix "linux-image-" .Name) (hasPrefix "linux" .SrcName) }}, {"package": {{ toJson .Name }}, "source": {{ toJson .SrcName }}, "version": {{ toJson .Version }}}{{ end }}{{ end }}],
             "vulnerabilities": [{{ range $j, $found := $result.Vulnerabilities }}{{ if $j }},{{ end }}
                 {"id": {{ toJson $found.VulnerabilityID }}, "package": {{ toJson $found.PkgName }}, "version": {{ toJson $found.InstalledVersion }}, "fixed": {{ if $found.FixedVersion }}true{{ else }}false{{ end }}}
             {{- end }}]
@@ -71,7 +72,7 @@ final readonly class Trivy
             throw ScanIncomplete::because($subject, $needsOsPackages ? 'no operating system packages were found' : 'no packages were found');
         }
 
-        return new Scan($this->findings($results), $this->packages($results));
+        return new Scan($this->findings($results), $this->packages($results), $this->system($results), $this->kernelSources($results));
     }
 
     /**
@@ -245,6 +246,41 @@ final readonly class Trivy
         }
 
         return $packages;
+    }
+
+    /**
+     * @param  list<array<array-key, mixed>>  $results
+     */
+    private function system(array $results): string
+    {
+        foreach ($results as $result) {
+            if (($result['class'] ?? null) === 'os-pkgs') {
+                return preg_match('/ \(([^()]+)\)$/D', $this->text($result['target'] ?? null), $matches) === 1 ? $matches[1] : '';
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * @param  list<array<array-key, mixed>>  $results
+     * @return array<string, string>
+     */
+    private function kernelSources(array $results): array
+    {
+        $sources = [];
+
+        foreach ($results as $result) {
+            foreach (($result['class'] ?? null) === 'os-pkgs' ? $this->rows($result['programs'] ?? null) : [] as $package) {
+                $source = $this->text($package['source'] ?? null);
+
+                if (str_starts_with($source, 'linux')) {
+                    $sources[$this->text($package['package'] ?? null)] = $source;
+                }
+            }
+        }
+
+        return $sources;
     }
 
     /**

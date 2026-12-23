@@ -21,6 +21,7 @@ use TrivyForLaravel\Programs\Programs;
 use TrivyForLaravel\Programs\Releases;
 use TrivyForLaravel\Programs\Web;
 use TrivyForLaravel\Targets\Target;
+use TrivyForLaravel\Ubuntu\Tracker;
 
 final class ReportCommand extends Command implements Isolatable
 {
@@ -48,17 +49,22 @@ final class ReportCommand extends Command implements Isolatable
         $trivy = new Trivy($process, $settings->binary, $settings->cacheDirectory, $settings->timeout);
         $programs = new Programs($trivy, new Nvd($web), new Releases($web));
         $kernel = $this->laravel->make(Kernel::class);
+        $tracker = new Tracker($http, "{$settings->cacheDirectory}/trivy-for-laravel");
         $outcomes = [];
 
         foreach ($settings->targets as $target) {
             try {
-                $outcome = $target->scan($trivy, $programs, $kernel);
+                $outcome = $target->scan($trivy, $programs, $kernel, $tracker);
             } catch (ScanIncomplete $exception) {
                 $outcome = new Outcome($target->name, failures: [$exception], incomplete: ['scan failed']);
             }
 
             foreach ($outcome->failures as $failure) {
                 $this->failWith($failure, $exceptions);
+            }
+
+            foreach ($outcome->warnings as $warning) {
+                $this->warn("{$outcome->name}: {$warning}.");
             }
 
             $outcomes[] = $outcome;
@@ -85,8 +91,8 @@ final class ReportCommand extends Command implements Isolatable
     }
 
     /**
-     * Long enough for the slowest possible run: two scans per target, every lookup for its programs and the
-     * message.
+     * Long enough for the slowest possible run: two scans per target, every lookup for its kernel and
+     * programs, and the message.
      */
     public function isolationLockExpiresAt(): DateInterval
     {
@@ -94,7 +100,8 @@ final class ReportCommand extends Command implements Isolatable
             $settings = Settings::read($this->laravel->make(Repository::class));
             $programs = array_sum(array_map(static fn (Target $target): int => count($target->programs), $settings->targets));
             $scans = count($settings->targets) * 2 + $programs * Programs::SCANS;
-            $seconds = $scans * ($settings->timeout + Trivy::GRACE_SECONDS) + $programs * Programs::LONGEST_LOOKUP_SECONDS + 120;
+            $seconds = $scans * ($settings->timeout + Trivy::GRACE_SECONDS) + $programs * Programs::LONGEST_LOOKUP_SECONDS
+                + count($settings->targets) * Tracker::LONGEST_SECONDS + 120;
         } catch (InvalidConfiguration) {
             $seconds = 60;
         }

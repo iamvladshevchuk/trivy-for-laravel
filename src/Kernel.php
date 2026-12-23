@@ -8,14 +8,14 @@ final readonly class Kernel
 {
     private const string PACKAGE = '/^linux-(?:image(?:-unsigned)?|modules(?:-extra)?|headers|tools)-(\d+\.\d+\.\d+\S*?)(?:-common(?:-rt)?)?$/D';
 
-    public function __construct(private string $running) {}
+    public function __construct(private string $running, private string $build = '') {}
 
     /**
      * @return list<Finding>
      */
     public function relevant(Scan $scan): array
     {
-        if (! isset($scan->packages["linux-image-{$this->running}"]) && ! isset($scan->packages["linux-image-unsigned-{$this->running}"])) {
+        if (! $this->isInstalled($scan)) {
             return $scan->findings;
         }
 
@@ -23,6 +23,25 @@ final readonly class Kernel
             $scan->findings,
             fn (Finding $finding): bool => ! $this->isOfAnotherKernel($finding->package),
         ));
+    }
+
+    public function installed(Scan $scan): ?RunningKernel
+    {
+        $source = $scan->kernelSources["linux-modules-{$this->running}"] ?? '';
+
+        if ($source === ''
+            || ! $this->isInstalled($scan)
+            || preg_match('/^(\d+\.\d+\.\d+-\d+)-[a-z]/', $this->running, $release) !== 1
+            || preg_match('/^#(\d[\d.~]*)-Ubuntu /', $this->build, $upload) !== 1) {
+            return null;
+        }
+
+        return new RunningKernel($scan->system, $source, "{$release[1]}.{$upload[1]}", array_keys($scan->kernelSources, $source, true));
+    }
+
+    private function isInstalled(Scan $scan): bool
+    {
+        return isset($scan->packages["linux-image-{$this->running}"]) || isset($scan->packages["linux-image-unsigned-{$this->running}"]);
     }
 
     private function isOfAnotherKernel(string $package): bool
